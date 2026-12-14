@@ -1,0 +1,8 @@
+pnpm-lock.yaml
+dist
+.next
+node_modules
+apps/demo/src/payload-types.ts
+apps/demo/src/app/(payload)/admin/importMap.js
+apps/demo/public
+.changeset/*.md

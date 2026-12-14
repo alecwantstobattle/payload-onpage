@@ -6,13 +6,14 @@ Vocabulary is defined in [GLOSSARY.md](./GLOSSARY.md). Key decisions and their r
 
 ## Why this exists
 
-- Payload's built-in Live Preview only *shows* edits made in the admin form; nothing can be edited on the page itself.
+- Payload's built-in Live Preview only _shows_ edits made in the admin form; nothing can be edited on the page itself.
 - Payload's official Visual Editor is an Enterprise feature, marked "Coming Soon", with no public pricing.
 - Existing community plugins for Payload 3 do inline text editing only. None offers **structural block editing on the page** — that is this project's headline feature.
 
 ## Goals and non-goals
 
 **Goals**
+
 - Structural block editing on the rendered page, at any nesting depth.
 - Inline editing of plain text fields.
 - Zero lock-in: the editor is an optional layer over ordinary Payload data.
@@ -20,6 +21,7 @@ Vocabulary is defined in [GLOSSARY.md](./GLOSSARY.md). Key decisions and their r
 - A public, resettable demo sandbox suitable for a portfolio.
 
 **Non-goals**
+
 - Free-form design tooling (pixel positioning, arbitrary CSS, Webflow-style). Styling is ordinary block fields.
 - Payload 2.x support.
 - Frontends outside the Payload app (separate domains, non-React frameworks).
@@ -57,10 +59,12 @@ Collections only; globals are out of scope.
 The plugin replaces the `views.edit.livePreview.Component` slot, so the Editor Pane renders **inside the Edit view's `<Form>`**. Edits flow into the same form state as the normal form column; save, publish, drafts, autosave and versions behave exactly as Payload already does. See [ADR-0002](./docs/adr/0002-editor-pane-replaces-the-live-preview-slot.md).
 
 The pane contains:
+
 - The Canvas (iframe of the frontend in draft mode) with viewport presets (desktop / tablet / mobile / custom; configurable via plugin options).
 - The Payload-facing logic: row operations via `useForm()` (`addFieldRow`, `moveFieldRow`, `removeFieldRow`, duplicate), field updates via `dispatchFields`, and posting the document event after saves so the Canvas refreshes.
 
 Selection sync with the form column (v1's outline):
+
 - Clicking a block on the Canvas scrolls the form column to that block, expands it, and collapses its siblings.
 - Interacting with a block row in the form column highlights the block on the Canvas.
 
