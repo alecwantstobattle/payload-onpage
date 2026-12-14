@@ -1,0 +1,3 @@
+# Explicit field markers map DOM elements to field paths
+
+Developers opt elements into inline editing with `field('heading')`, which emits a `data-onpage-field` attribute carrying the field path; blocks and drop zones are marked automatically by `<RenderBlocks>`. We rejected matching visible DOM text against document values (fragile with duplicate or partial strings, and can't reach nested blocks reliably) and inferring structure from component trees (magic that breaks on unusual component shapes). If a marked element's text doesn't equal the field value verbatim, the Bridge downgrades it to "focus in the form column" with a dev-mode warning rather than editing the wrong thing.
