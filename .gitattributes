@@ -1,0 +1,6 @@
+# Keep LF everywhere so Prettier (endOfLine: lf) agrees across Windows and CI.
+* text=auto eol=lf
+*.webp binary
+*.png binary
+*.jpg binary
+*.ico binary
