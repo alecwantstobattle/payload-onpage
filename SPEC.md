@@ -100,7 +100,7 @@ See [ADR-0003](./docs/adr/0003-hybrid-refresh-model.md).
 
 Build order:
 
-1. **`RenderFields` spike (time-boxed, throwaway, in `apps/demo`).** Render a block's fields with `RenderFields` inside the Live Preview slot while the form column also mounts them; verify edits, row ops and autosave stay consistent. The result decides where v2's Builder Mode lives ([ADR-0006](./docs/adr/0006-builder-mode-lives-in-the-editor-pane.md)) and shapes the adapter boundary. If it passes, a "focus mode" fields panel may come earlier.
+1. **`RenderFields` spike (time-boxed, throwaway, in `apps/demo`).** Render a block's fields with `RenderFields` inside the Live Preview slot while the form column also mounts them; verify edits, row ops and autosave stay consistent. The result decides where v2's Builder Mode lives ([ADR-0006](./docs/adr/0006-builder-mode-lives-in-the-editor-pane.md)) and shapes the adapter boundary. If it passes, a "focus mode" fields panel may come earlier. **Done (#2): passed**, with one requirement — rich text editors mounted twice must be resynced (see ADR-0006).
 2. Bridge + protocol + handshake.
 3. Selection (Canvas ↔ form column sync).
 4. Block Operations: add (via "+" and the block drawer), delete, duplicate, move up/down — at any depth, with Placeholders.
@@ -122,7 +122,7 @@ Behaviour:
 
 ## v2 — Builder Mode (Puck-style, no Puck)
 
-- **Builder Mode** expands the Editor Pane to full width, visually hiding the form column, with a layout of **Palette | Canvas | Fields Panel** — still inside the Edit view's form ([ADR-0006](./docs/adr/0006-builder-mode-lives-in-the-editor-pane.md), contingent on the v1 spike).
+- **Builder Mode** expands the Editor Pane to full width, visually hiding the form column, with a layout of **Palette | Canvas | Fields Panel** — still inside the Edit view's form ([ADR-0006](./docs/adr/0006-builder-mode-lives-in-the-editor-pane.md), confirmed by the v1 spike).
 - **Fields Panel** renders the selected block's fields with `RenderFields` at its path; with nothing selected it shows the document's own non-block fields (title, slug, SEO).
 - **Palette** lists block types available for drag (labels and thumbnails from Payload block config).
 - **Dragging** is custom pointer-event drag owned by the admin; the Bridge hit-tests Drop Zones under forwarded coordinates and draws the drop indicator ([ADR-0007](./docs/adr/0007-custom-pointer-drag-across-the-iframe.md)).
