@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 
 import { PayloadRedirects } from '@/components/PayloadRedirects'
 import configPromise from '@payload-config'
-import { getPayload, type RequiredDataFromCollectionSlug } from 'payload'
+import { getPayload, type RequiredDataFromCollectionSlug, type TypedLocale } from 'payload'
 import { draftMode } from 'next/headers'
 import React, { cache } from 'react'
 import { homeStatic } from '@/endpoints/seed/home-static'
@@ -41,9 +41,22 @@ type Args = {
   params: Promise<{
     slug?: string
   }>
+  searchParams?: Promise<{ locale?: string | string[] }>
 }
 
-export default async function Page({ params: paramsPromise }: Args) {
+const locales: readonly TypedLocale[] = ['en', 'es']
+
+/** In draft mode the preview route forwards the admin's locale as `?locale=`. */
+async function draftLocale(
+  draft: boolean,
+  searchParams: Args['searchParams'],
+): Promise<TypedLocale | undefined> {
+  if (!draft || !searchParams) return undefined
+  const { locale } = await searchParams
+  return locales.find((code) => code === locale)
+}
+
+export default async function Page({ params: paramsPromise, searchParams }: Args) {
   const { isEnabled: draft } = await draftMode()
   const { slug = 'home' } = await paramsPromise
   // Decode to support slugs with special characters
@@ -52,6 +65,7 @@ export default async function Page({ params: paramsPromise }: Args) {
   let page: RequiredDataFromCollectionSlug<'pages'> | null
 
   page = await queryPageBySlug({
+    locale: await draftLocale(draft, searchParams),
     slug: decodedSlug,
   })
 
@@ -91,7 +105,7 @@ export async function generateMetadata({ params: paramsPromise }: Args): Promise
   return generateMeta({ doc: page })
 }
 
-const queryPageBySlug = cache(async ({ slug }: { slug: string }) => {
+const queryPageBySlug = cache(async ({ locale, slug }: { locale?: TypedLocale; slug: string }) => {
   const { isEnabled: draft } = await draftMode()
 
   const payload = await getPayload({ config: configPromise })
@@ -100,6 +114,7 @@ const queryPageBySlug = cache(async ({ slug }: { slug: string }) => {
     collection: 'pages',
     draft,
     limit: 1,
+    locale,
     pagination: false,
     overrideAccess: draft,
     where: {

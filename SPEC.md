@@ -37,8 +37,9 @@ Vocabulary is defined in [GLOSSARY.md](./GLOSSARY.md). Key decisions and their r
 
 pnpm monorepo:
 
-- `packages/payload-onpage` — the npm package, two entry points:
-  - `payload-onpage` — the Payload plugin: `onpage({ collections: ['pages'], breakpoints?: [...] })` in `buildConfig`.
+- `packages/payload-onpage` — the npm package, three entry points:
+  - `payload-onpage` — the Payload plugin: `onpage({ collections: ['pages'], breakpoints?: [...], path?: ({ data }) => '/…' })` in `buildConfig`. It also adds the draft-mode preview endpoint (`/api/onpage/preview`).
+  - `payload-onpage/client` — admin components loaded through Payload's import map (the Editor Pane).
   - `payload-onpage/react` — the frontend: the Bridge, `<RenderBlocks>`, and the `field()` marker helper.
 - `apps/demo` — Payload 3 + Next.js site based on Payload's official website template, plus a `Columns` block to prove nesting. It is the dev playground, the e2e target, and the deployed demo.
 

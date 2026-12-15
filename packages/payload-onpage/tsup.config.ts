@@ -1,14 +1,25 @@
-import { defineConfig } from 'tsup'
+import { defineConfig, type Options } from 'tsup'
 
-export default defineConfig({
-  entry: {
-    index: 'src/index.ts',
-    'react/index': 'src/react/index.ts',
-  },
+const shared: Options = {
   format: ['esm'],
   dts: true,
-  clean: true,
   sourcemap: true,
   target: 'es2022',
-  external: ['payload', 'react', 'react-dom', 'next'],
-})
+  external: [/^payload(\/|$)/, /^@payloadcms\//, /^react(\/|$)/, /^react-dom(\/|$)/, /^next(\/|$)/],
+}
+
+export default defineConfig([
+  {
+    ...shared,
+    entry: {
+      index: 'src/index.ts',
+      'react/index': 'src/react/index.ts',
+    },
+  },
+  {
+    ...shared,
+    entry: { 'client/index': 'src/client/index.ts' },
+    // Admin components load through Payload's import map and must be client components.
+    banner: { js: "'use client'" },
+  },
+])
