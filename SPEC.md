@@ -69,7 +69,7 @@ Selection sync with the form column (v1's outline):
 - Clicking a block on the Canvas scrolls the form column to that block, expands it, and collapses its siblings.
 - Interacting with a block row in the form column highlights the block on the Canvas.
 
-Inserting a block opens Payload's own block-selection drawer (falls back to a custom picker only if the drawer is not exported).
+Inserting a block opens Payload's own block-selection drawer (`BlocksDrawer`, exported by `@payloadcms/ui`), offering only the types the Drop Zone's blocks field allows; the row is added with the form's `addFieldRow`, so autosave and versions run as usual.
 
 ### Frontend side: the Bridge
 

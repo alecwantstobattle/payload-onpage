@@ -5,6 +5,7 @@ import { blockRow, blockRowDomId } from '../path'
 import {
   blockPathAt,
   type ConfigField,
+  type FormRow,
   type FormRows,
   planReveal,
   tabsToReveal,
@@ -16,6 +17,12 @@ const SCROLL_TIMEOUT_MS = 3000
 type SelectionSync = {
   /** The Bridge reported a click on the Canvas. */
   fromCanvas: (path: null | string) => void
+  /**
+   * Selects a Block that was just added as `row`, in the same tick as `addFieldRow`: the new row is
+   * expanded (and its siblings collapsed) in the very state Payload next sends to the server, so
+   * the server's rebuild keeps it open even where the field sets `initCollapsed`.
+   */
+  selectInserted: (path: string, row: FormRow) => void
   selectedPath: null | string
 }
 
@@ -49,8 +56,11 @@ export function useSelection({
   }
 
   const revealInForm = useCallback(
-    (path: string) => {
-      const fields = getFields() as Record<string, { activeTab?: unknown } & FormRows[string]>
+    (path: string, rowsOverride?: FormRows) => {
+      const fields: Record<string, ({ activeTab?: unknown } & FormRows[string]) | undefined> = {
+        ...(getFields() as FormRows),
+        ...rowsOverride,
+      }
       // Payload mounts only the active tab; switch to the one holding the Block.
       for (const { path: tabsPath, tabIndex } of tabsToReveal(
         collectionFields as ConfigField[],
@@ -98,6 +108,24 @@ export function useSelection({
     [revealInForm],
   )
 
+  const selectInserted = useCallback(
+    (path: string, inserted: FormRow) => {
+      update(path)
+      showRef.current(path, { reveal: true })
+      const row = blockRow(path)
+      if (!row) {
+        return
+      }
+      // The form state may not include the new row yet; plan against the rows it will have.
+      const current = (getFields() as FormRows)[row.fieldPath]?.rows ?? []
+      const rows = current.some((r) => r.id === inserted.id)
+        ? current
+        : [...current.slice(0, row.index), inserted, ...current.slice(row.index)]
+      revealInForm(path, { [row.fieldPath]: { rows } })
+    },
+    [getFields, revealInForm],
+  )
+
   // Clicking or focusing inside a Block's row in the Form Column selects it on the Canvas.
   useEffect(() => {
     const onInteract = (event: Event) => {
@@ -119,5 +147,5 @@ export function useSelection({
     }
   }, [getFields, paneRef])
 
-  return { fromCanvas, selectedPath }
+  return { fromCanvas, selectInserted, selectedPath }
 }

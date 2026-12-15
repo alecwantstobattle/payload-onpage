@@ -10,7 +10,7 @@ export const PROTOCOL = 'payload-onpage'
 export const PROTOCOL_VERSION = 1
 
 /** What each side can do. Messages for a capability are sent only if the peer advertised it. */
-export type Capability = 'refresh' | 'select'
+export type Capability = 'insert' | 'refresh' | 'select'
 
 type Envelope = { protocol: typeof PROTOCOL; version: number }
 
@@ -26,19 +26,34 @@ export type RefreshMessage = Envelope & { type: 'refresh' }
  */
 export type SelectMessage = Envelope & { path: null | string; reveal?: boolean; type: 'select' }
 
-export type BridgeToAdmin = HelloMessage | SelectMessage
-export type AdminToBridge = RefreshMessage | SelectMessage | WelcomeMessage
+/** Bridge → admin: the editor asked to add a Block to the Drop Zone at `path`, at `index`. */
+export type InsertMessage = Envelope & { index: number; path: string; type: 'insert' }
+/**
+ * Admin → Bridge: a Block was added at `index` of the Drop Zone at `path`; show a Placeholder
+ * labelled `label` there until the refreshed page renders the real Block.
+ */
+export type PlaceholderMessage = Envelope & {
+  index: number
+  label: string
+  path: string
+  type: 'placeholder'
+}
+
+export type BridgeToAdmin = HelloMessage | InsertMessage | SelectMessage
+export type AdminToBridge = PlaceholderMessage | RefreshMessage | SelectMessage | WelcomeMessage
 export type Message = AdminToBridge | BridgeToAdmin
 export type MessageType = Message['type']
 
 export const BRIDGE_TO_ADMIN = [
   'hello',
+  'insert',
   'select',
 ] as const satisfies readonly BridgeToAdmin['type'][]
 export const ADMIN_TO_BRIDGE = [
   'welcome',
   'refresh',
   'select',
+  'placeholder',
 ] as const satisfies readonly AdminToBridge['type'][]
 
 type Payload<M extends Message> = Omit<M, keyof Envelope | 'type'>
@@ -70,8 +85,15 @@ const isCapabilityList = (value: unknown): value is string[] =>
 
 const isOptionalBoolean = (value: unknown) => value === undefined || typeof value === 'boolean'
 
+const MAX_INDEX = 10_000
+const isRowIndex = (value: unknown) =>
+  typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= MAX_INDEX
+const isLabel = (value: unknown) => typeof value === 'string' && value.length <= 200
+
 const payloadValidators: Record<MessageType, (data: Record<string, unknown>) => boolean> = {
   hello: (data) => isCapabilityList(data.capabilities),
+  insert: (data) => isPath(data.path) && isRowIndex(data.index),
+  placeholder: (data) => isPath(data.path) && isRowIndex(data.index) && isLabel(data.label),
   refresh: () => true,
   select: (data) => (data.path === null || isPath(data.path)) && isOptionalBoolean(data.reveal),
   welcome: (data) => isCapabilityList(data.capabilities),

@@ -176,3 +176,45 @@ describe('selection', () => {
     expect(oldAdmin.onAdminSelect).not.toHaveBeenCalled()
   })
 })
+
+describe('inserting', () => {
+  function connectInserting(options: { adminCaps?: string[]; bridgeCaps?: string[] } = {}) {
+    const { admin, canvas } = linkedWindows()
+    const onInsert = vi.fn()
+    const onPlaceholder = vi.fn()
+    const adminSession = createAdminSession({
+      capabilities: options.adminCaps,
+      onInsert,
+      peer: () => canvas,
+      peerOrigin: canvas.origin,
+      self: admin,
+    })
+    const bridgeSession = createBridgeSession({
+      capabilities: options.bridgeCaps,
+      onPlaceholder,
+      onRefresh: vi.fn(),
+      peer: () => canvas.parent,
+      peerOrigin: admin.origin,
+      self: canvas,
+    })
+    return { adminSession, bridgeSession, onInsert, onPlaceholder }
+  }
+
+  it('carries an insert request to the admin and a placeholder back', () => {
+    const { adminSession, bridgeSession, onInsert, onPlaceholder } = connectInserting()
+    expect(bridgeSession.insert('layout.1.columns.0.blocks', 0)).toBe(true)
+    expect(onInsert).toHaveBeenCalledWith('layout.1.columns.0.blocks', 0)
+    expect(adminSession.placeholder('layout', 2, 'Content')).toBe(true)
+    expect(onPlaceholder).toHaveBeenCalledWith('layout', 2, 'Content')
+  })
+
+  it('is not used with a peer that did not advertise insert', () => {
+    const oldAdmin = connectInserting({ adminCaps: ['refresh', 'select'] })
+    expect(oldAdmin.bridgeSession.insert('layout', 0)).toBe(false)
+    expect(oldAdmin.onInsert).not.toHaveBeenCalled()
+
+    const oldBridge = connectInserting({ bridgeCaps: ['refresh', 'select'] })
+    expect(oldBridge.adminSession.placeholder('layout', 0, 'Content')).toBe(false)
+    expect(oldBridge.onPlaceholder).not.toHaveBeenCalled()
+  })
+})

@@ -38,3 +38,25 @@ export function findBlock(root: ParentNode, path: string): HTMLElement | null {
   }
   return null
 }
+
+/** The Drop Zone rendered for the blocks field at `path`, if it is on the page. */
+export function findDropZone(root: ParentNode, path: string): HTMLElement | null {
+  for (const element of root.querySelectorAll<HTMLElement>(`[${DROP_ZONE_ATTR}]`)) {
+    if (element.getAttribute(DROP_ZONE_ATTR) === path) {
+      return element
+    }
+  }
+  return null
+}
+
+/** Every Drop Zone on the page. */
+export function dropZones(root: ParentNode): HTMLElement[] {
+  return [...root.querySelectorAll<HTMLElement>(`[${DROP_ZONE_ATTR}]`)]
+}
+
+/** The Blocks that belong to `zone` itself, in order — not those of Drop Zones nested in them. */
+export function blocksOf(zone: Element): HTMLElement[] {
+  return [...zone.querySelectorAll<HTMLElement>(`[${BLOCK_ATTR}]`)].filter(
+    (block) => block.parentElement?.closest(`[${DROP_ZONE_ATTR}]`) === zone,
+  )
+}

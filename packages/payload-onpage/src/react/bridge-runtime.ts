@@ -28,18 +28,22 @@ export function startBridge({
   // The session is created below; the Selection only reports to it after that.
   let session: BridgeSession | null = null
   const selection = createSelectionController({
+    canInsert: () => Boolean(session?.adminCapabilities?.includes('insert')),
     doc: win.document,
+    onInsert: (zonePath, index) => session?.insert(zonePath, index),
     onSelect: (path) => session?.select(path),
   })
 
   session = createBridgeSession({
     onConnect: () => {
       root.dataset.onpageBridgeConnected = ''
+      selection.redraw()
     },
     onRefresh: () => {
       selection.beforeRefresh()
       refresh()
     },
+    onPlaceholder: (zonePath, index, label) => selection.placeholder(zonePath, index, label),
     onSelect: (path, reveal) => selection.select(path, reveal),
     onReject: (reason, data) => {
       if (process.env.NODE_ENV !== 'production') {

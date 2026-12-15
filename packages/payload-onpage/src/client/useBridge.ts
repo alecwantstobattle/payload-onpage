@@ -5,6 +5,8 @@ import { type AdminSession, createAdminSession } from '../protocol'
 export type BridgeConnection = {
   /** True once the Bridge in the Canvas has completed the handshake. */
   connected: boolean
+  /** Shows a Placeholder on the Canvas where a Block was just added. */
+  placeholder: (zonePath: string, index: number, label: string) => void
   /** Re-renders the Canvas after a save. */
   refresh: () => void
   /** Shows the Selection on the Canvas; `reveal` scrolls the Block into view. */
@@ -14,6 +16,8 @@ export type BridgeConnection = {
 export type BridgeEvents = {
   /** The Bridge connected (again, after the Canvas reloads or navigates). */
   onConnect?: () => void
+  /** The editor clicked a "+" button on the Canvas. */
+  onInsert?: (zonePath: string, index: number) => void
   /** The editor selected a Block on the Canvas. */
   onSelect?: (path: null | string) => void
 }
@@ -46,6 +50,7 @@ export function useBridge(
           console.warn(`[payload-onpage] Editor Pane ignored a ${reason} message`, data)
         }
       },
+      onInsert: (zonePath, index) => eventsRef.current.onInsert?.(zonePath, index),
       onSelect: (path) => eventsRef.current.onSelect?.(path),
       peer: () => iframeRef.current?.contentWindow,
       peerOrigin: new URL(url, window.location.href).origin,
@@ -74,5 +79,9 @@ export function useBridge(
     sessionRef.current?.select(path, options)
   }, [])
 
-  return { connected, refresh, select }
+  const placeholder = useCallback((zonePath: string, index: number, label: string) => {
+    sessionRef.current?.placeholder(zonePath, index, label)
+  }, [])
+
+  return { connected, placeholder, refresh, select }
 }

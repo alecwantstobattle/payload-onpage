@@ -85,3 +85,46 @@ describe('select', () => {
     expect(ADMIN_TO_BRIDGE).toContain('select')
   })
 })
+
+describe('insert and placeholder', () => {
+  it('accepts an insert request into a nested Drop Zone', () => {
+    const message = createMessage('insert', { index: 0, path: 'layout.1.columns.0.blocks' })
+    expect(parseMessage(message, ['insert']).ok).toBe(true)
+  })
+
+  it('accepts a placeholder with a label', () => {
+    const message = createMessage('placeholder', { index: 3, label: 'Content', path: 'layout' })
+    expect(parseMessage(message, ['placeholder']).ok).toBe(true)
+  })
+
+  it.each([
+    ['a negative index', { index: -1, path: 'layout' }],
+    ['a fractional index', { index: 1.5, path: 'layout' }],
+    ['an absurd index', { index: 1e9, path: 'layout' }],
+    ['a string index', { index: '2', path: 'layout' }],
+    ['a missing path', { index: 0 }],
+    ['a selector as the path', { index: 0, path: 'layout"]' }],
+  ])('rejects an insert with %s', (_, payload) => {
+    expect(parseMessage(createMessage('insert', payload as never), ['insert'])).toEqual({
+      ok: false,
+      reason: 'malformed',
+    })
+  })
+
+  it.each([
+    ['a missing label', { index: 0, path: 'layout' }],
+    ['a huge label', { index: 0, label: 'x'.repeat(201), path: 'layout' }],
+  ])('rejects a placeholder with %s', (_, payload) => {
+    expect(parseMessage(createMessage('placeholder', payload as never), ['placeholder']).ok).toBe(
+      false,
+    )
+  })
+
+  it('flows Bridge → admin for insert and admin → Bridge for placeholder', () => {
+    expect(BRIDGE_TO_ADMIN).toContain('insert')
+    expect(ADMIN_TO_BRIDGE).toContain('placeholder')
+    expect(
+      parseMessage(createMessage('insert', { index: 0, path: 'layout' }), ADMIN_TO_BRIDGE),
+    ).toEqual({ ok: false, reason: 'unknown-type' })
+  })
+})
