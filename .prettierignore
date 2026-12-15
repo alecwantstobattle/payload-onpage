@@ -6,3 +6,4 @@ apps/demo/src/payload-types.ts
 apps/demo/src/app/(payload)/admin/importMap.js
 apps/demo/public
 .changeset/*.md
+apps/demo/next-env.d.ts
