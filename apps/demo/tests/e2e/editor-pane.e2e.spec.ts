@@ -84,22 +84,20 @@ test.describe('Editor Pane', () => {
     )
     const pane = page.locator('[data-onpage-editor-pane]')
     await expect(page.locator('input[name="title"]')).toBeVisible({ timeout: 60_000 })
-    if (!(await pane.isVisible())) {
-      await page.getByRole('button', { name: 'Live Preview' }).click()
-    }
-    await expect(pane).toBeVisible()
+    // A click before the admin hydrates does nothing, so retry until the pane shows. Live
+    // Preview is remembered per user, so it may already be on.
+    await expect(async () => {
+      if (!(await pane.isVisible())) {
+        await page.getByRole('button', { name: 'Live Preview' }).click()
+      }
+      await expect(pane).toBeVisible({ timeout: 2_000 })
+    }).toPass({ timeout: 60_000 })
     return pane
   }
 
   test('toggling Live Preview shows the Canvas rendering the draft', async () => {
-    await page.goto(`${serverURL}/admin/collections/pages/${pageId}`)
-    await page.getByRole('button', { name: 'Live Preview' }).click()
-
-    const pane = page.locator('[data-onpage-editor-pane]')
-    await expect(pane).toBeVisible()
-    await expect(page.frameLocator('[data-onpage-canvas]').getByText(marker)).toBeVisible({
-      timeout: 60_000,
-    })
+    const pane = await openEditorPane()
+    await expect(canvas().getByText(marker)).toBeVisible({ timeout: 60_000 })
 
     // Viewport presets come from the plugin options in src/plugins/index.ts.
     await pane.getByRole('button', { name: 'Mobile' }).click()
