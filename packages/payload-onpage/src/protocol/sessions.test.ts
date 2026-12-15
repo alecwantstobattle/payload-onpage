@@ -1,0 +1,130 @@
+import { describe, expect, it, vi } from 'vitest'
+
+import { createMessage, PROTOCOL } from './messages'
+import { createAdminSession, createBridgeSession } from './sessions'
+import { deliver, linkedWindows } from './test-utils'
+
+function connect(options: { adminCaps?: string[]; bridgeCaps?: string[] } = {}) {
+  const { admin, canvas } = linkedWindows()
+  const onRefresh = vi.fn()
+  const onAdminReject = vi.fn()
+  const onBridgeReject = vi.fn()
+  const adminSession = createAdminSession({
+    capabilities: options.adminCaps,
+    onReject: onAdminReject,
+    peer: () => canvas,
+    peerOrigin: canvas.origin,
+    self: admin,
+  })
+  const bridgeSession = createBridgeSession({
+    capabilities: options.bridgeCaps,
+    onRefresh,
+    onReject: onBridgeReject,
+    peer: () => canvas.parent,
+    peerOrigin: admin.origin,
+    self: canvas,
+  })
+  return { admin, adminSession, bridgeSession, canvas, onAdminReject, onBridgeReject, onRefresh }
+}
+
+describe('handshake', () => {
+  it('completes, and each side learns the other one’s capabilities', () => {
+    const { adminSession, bridgeSession } = connect({
+      adminCaps: ['refresh', 'select'],
+      bridgeCaps: ['refresh', 'overlay'],
+    })
+    expect(adminSession.bridgeCapabilities).toEqual(['refresh', 'overlay'])
+    expect(bridgeSession.adminCapabilities).toEqual(['refresh', 'select'])
+  })
+
+  it('sends refresh only to a connected Bridge that can refresh', () => {
+    const { adminSession, onRefresh: refreshed } = connect()
+    expect(adminSession.refresh()).toBe(true)
+    expect(refreshed).toHaveBeenCalledOnce()
+
+    adminSession.reset()
+    expect(adminSession.refresh()).toBe(false)
+
+    const { adminSession: noRefresh } = connect({ bridgeCaps: ['overlay'] })
+    expect(noRefresh.refresh()).toBe(false)
+  })
+})
+
+describe('unknown and malformed messages', () => {
+  it('ignores a message type it does not know, without error', () => {
+    const { admin, adminSession, canvas, onAdminReject, onBridgeReject, onRefresh } = connect()
+    const fromTheFuture = { protocol: PROTOCOL, type: 'teleport', version: 2, to: 'mars' }
+
+    expect(() => deliver(canvas, fromTheFuture, admin.origin, admin)).not.toThrow()
+    expect(() => deliver(admin, fromTheFuture, canvas.origin, canvas)).not.toThrow()
+    expect(onBridgeReject).toHaveBeenCalledWith('unknown-type', fromTheFuture)
+    expect(onAdminReject).toHaveBeenCalledWith('unknown-type', fromTheFuture)
+    expect(onRefresh).not.toHaveBeenCalled()
+    // The connection still works afterwards.
+    expect(adminSession.refresh()).toBe(true)
+    expect(onRefresh).toHaveBeenCalledOnce()
+  })
+
+  it('rejects malformed messages and does not act on them', () => {
+    const { admin, adminSession, canvas, onAdminReject, onBridgeReject, onRefresh } = connect()
+    adminSession.reset()
+
+    const badHello = { protocol: PROTOCOL, type: 'hello', version: 1, capabilities: 'refresh' }
+    deliver(admin, badHello, canvas.origin, canvas)
+    expect(onAdminReject).toHaveBeenCalledWith('malformed', badHello)
+    expect(adminSession.bridgeCapabilities).toBeNull()
+
+    const badRefresh = { protocol: PROTOCOL, type: 'refresh', version: 'one' }
+    deliver(canvas, badRefresh, admin.origin, admin)
+    expect(onBridgeReject).toHaveBeenCalledWith('malformed', badRefresh)
+    expect(onRefresh).not.toHaveBeenCalled()
+  })
+
+  it('ignores other scripts’ messages silently', () => {
+    const { admin, canvas, onBridgeReject } = connect()
+    deliver(canvas, { type: 'payload-document-event' }, admin.origin, admin)
+    deliver(canvas, 'webpackHotUpdate', admin.origin, admin)
+    expect(onBridgeReject).not.toHaveBeenCalled()
+  })
+})
+
+describe('origin and source checks', () => {
+  it('ignores messages from any other origin', () => {
+    const { admin, canvas, onRefresh } = connect()
+    deliver(canvas, createMessage('refresh', {}), 'https://evil.test', admin)
+    expect(onRefresh).not.toHaveBeenCalled()
+  })
+
+  it('ignores a hello from another origin', () => {
+    const { admin, adminSession, canvas } = connect()
+    adminSession.reset()
+    deliver(
+      admin,
+      createMessage('hello', { capabilities: ['refresh'] }),
+      'https://evil.test',
+      canvas,
+    )
+    expect(adminSession.bridgeCapabilities).toBeNull()
+  })
+
+  it('ignores messages from another window, even with the right origin', () => {
+    const { admin, canvas, onRefresh } = connect()
+    const otherWindow = {}
+    deliver(canvas, createMessage('refresh', {}), admin.origin, otherWindow)
+    expect(onRefresh).not.toHaveBeenCalled()
+  })
+
+  it('sends only to the peer origin, never "*"', () => {
+    const { admin, canvas } = connect()
+    expect(canvas.sent.every((s) => s.targetOrigin === canvas.origin)).toBe(true)
+    expect(admin.sent.every((s) => s.targetOrigin === admin.origin)).toBe(true)
+    expect(canvas.sent.length + admin.sent.length).toBeGreaterThan(0)
+  })
+
+  it('stops listening once closed', () => {
+    const { admin, bridgeSession, canvas, onRefresh } = connect()
+    bridgeSession.close()
+    deliver(canvas, createMessage('refresh', {}), admin.origin, admin)
+    expect(onRefresh).not.toHaveBeenCalled()
+  })
+})

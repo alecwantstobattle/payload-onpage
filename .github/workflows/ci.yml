@@ -62,6 +62,10 @@ jobs:
       - run: pnpm --filter demo exec playwright install --with-deps chromium
       - run: pnpm --filter demo test:int
       - run: pnpm --filter demo test:e2e
+      # Dev mode preloads dynamic chunks, so "public pages ship no Bridge runtime" is checked on a
+      # production build.
+      - name: Production build and Bridge bundle check
+        run: pnpm --filter demo build && pnpm --filter demo check:bridge-bundle
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

@@ -7,6 +7,7 @@ It started as Payload's official [website template](https://github.com/payloadcm
 ## What the demo adds to the template
 
 - `onpage()` in `src/plugins/index.ts`, with custom Canvas viewport presets and a `path` mapping (`home` → `/`).
+- `<OnpageBridge />` in the frontend layout, rendered only in draft mode. Payload's stock `LivePreviewListener` is removed from the pages route, so the Canvas refreshes only through the Bridge. `pnpm check:bridge-bundle` (after `pnpm build`) verifies no public page references the Bridge runtime.
 - Localization (English and Spanish). Page `title` and the hero's rich text are localized; in draft mode the page reads the admin's locale from `?locale=`.
 
 ## Resetting the local database

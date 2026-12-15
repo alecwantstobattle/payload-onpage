@@ -1,0 +1,55 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+
+import { type AdminSession, createAdminSession } from '../protocol'
+
+export type BridgeConnection = {
+  /** True once the Bridge in the Canvas has completed the handshake. */
+  connected: boolean
+  /** Re-renders the Canvas after a save. */
+  refresh: () => void
+}
+
+/** The Editor Pane's end of the protocol, talking to the Bridge inside the Canvas iframe. */
+export function useBridge(
+  iframeRef: React.RefObject<HTMLIFrameElement | null>,
+  url: null | string | undefined,
+): BridgeConnection {
+  const sessionRef = useRef<AdminSession | null>(null)
+  const [connected, setConnected] = useState(false)
+
+  useEffect(() => {
+    if (!url) {
+      return
+    }
+    const session = createAdminSession({
+      onConnect: () => setConnected(true),
+      onReject: (reason, data) => {
+        if (process.env.NODE_ENV !== 'production') {
+          console.warn(`[payload-onpage] Editor Pane ignored a ${reason} message`, data)
+        }
+      },
+      peer: () => iframeRef.current?.contentWindow,
+      peerOrigin: new URL(url, window.location.href).origin,
+      self: window,
+    })
+    sessionRef.current = session
+    return () => {
+      session.close()
+      sessionRef.current = null
+      setConnected(false)
+    }
+  }, [iframeRef, url])
+
+  const refresh = useCallback(() => {
+    if (sessionRef.current?.refresh() || !url) {
+      return
+    }
+    // No Bridge on this page: fall back to Payload's stock event, which RefreshRouteOnSave handles.
+    iframeRef.current?.contentWindow?.postMessage(
+      { type: 'payload-document-event' },
+      new URL(url, window.location.href).origin,
+    )
+  }, [iframeRef, url])
+
+  return { connected, refresh }
+}

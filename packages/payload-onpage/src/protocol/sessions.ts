@@ -1,0 +1,117 @@
+import { type Channel, createChannel, type MessagePeer, type MessageTarget } from './channel'
+import {
+  ADMIN_TO_BRIDGE,
+  BRIDGE_TO_ADMIN,
+  type Capability,
+  createMessage,
+  type HelloMessage,
+  type RefreshMessage,
+  type WelcomeMessage,
+} from './messages'
+
+/** What this version of each side can do. */
+export const BRIDGE_CAPABILITIES: readonly Capability[] = ['refresh']
+export const ADMIN_CAPABILITIES: readonly Capability[] = ['refresh']
+
+type SessionOptions = {
+  capabilities?: readonly string[]
+  onReject?: (reason: 'malformed' | 'unknown-type', data: unknown) => void
+  peer: () => MessagePeer | null | undefined
+  peerOrigin: string
+  self: MessageTarget
+}
+
+export type BridgeSession = {
+  /** The admin's capabilities once the handshake completes, else null. */
+  readonly adminCapabilities: readonly string[] | null
+  close(): void
+}
+
+/** The Canvas side: says hello on start, then acts on the admin's messages. */
+export function createBridgeSession(
+  options: SessionOptions & {
+    onConnect?: (adminCapabilities: readonly string[]) => void
+    onRefresh: () => void
+  },
+): BridgeSession {
+  const capabilities = options.capabilities ?? BRIDGE_CAPABILITIES
+  let adminCapabilities: readonly string[] | null = null
+
+  const channel = createChannel({
+    accept: ADMIN_TO_BRIDGE,
+    onMessage: (message) => {
+      switch (message.type) {
+        case 'welcome':
+          adminCapabilities = message.capabilities
+          options.onConnect?.(adminCapabilities)
+          break
+        case 'refresh':
+          if (capabilities.includes('refresh')) {
+            options.onRefresh()
+          }
+          break
+      }
+    },
+    onReject: options.onReject,
+    peer: options.peer,
+    peerOrigin: options.peerOrigin,
+    self: options.self,
+  })
+
+  channel.send(createMessage<HelloMessage>('hello', { capabilities: [...capabilities] }))
+
+  return {
+    get adminCapabilities() {
+      return adminCapabilities
+    },
+    close: () => channel.close(),
+  }
+}
+
+export type AdminSession = {
+  /** The Bridge's capabilities once it said hello, else null. */
+  readonly bridgeCapabilities: readonly string[] | null
+  close(): void
+  /** Asks the Bridge to refresh the Canvas. False if no Bridge that can refresh is connected. */
+  refresh(): boolean
+  /** Forget the Bridge, e.g. when the Canvas navigates; a new hello reconnects. */
+  reset(): void
+}
+
+/** The Editor Pane side: answers the Bridge's hello and sends it commands. */
+export function createAdminSession(
+  options: SessionOptions & {
+    onConnect?: (bridgeCapabilities: readonly string[]) => void
+  },
+): AdminSession {
+  const capabilities = options.capabilities ?? ADMIN_CAPABILITIES
+  let bridgeCapabilities: readonly string[] | null = null
+
+  const channel: Channel = createChannel({
+    accept: BRIDGE_TO_ADMIN,
+    onMessage: (message) => {
+      if (message.type === 'hello') {
+        bridgeCapabilities = message.capabilities
+        channel.send(createMessage<WelcomeMessage>('welcome', { capabilities: [...capabilities] }))
+        options.onConnect?.(bridgeCapabilities)
+      }
+    },
+    onReject: options.onReject,
+    peer: options.peer,
+    peerOrigin: options.peerOrigin,
+    self: options.self,
+  })
+
+  return {
+    get bridgeCapabilities() {
+      return bridgeCapabilities
+    },
+    close: () => channel.close(),
+    refresh: () =>
+      Boolean(bridgeCapabilities?.includes('refresh')) &&
+      channel.send(createMessage<RefreshMessage>('refresh', {})),
+    reset: () => {
+      bridgeCapabilities = null
+    },
+  }
+}

@@ -12,7 +12,11 @@
     "skipLibCheck": true,
     "resolveJsonModule": true,
     "declaration": true,
-    "noEmit": true
+    "noEmit": true,
+    "paths": {
+      "payload-onpage/react/bridge": ["./src/react/bridge.ts"],
+      "payload-onpage/react/bridge-runtime": ["./src/react/bridge-runtime.ts"]
+    }
   },
   "include": ["src", "tsup.config.ts", "vitest.config.ts"]
 }

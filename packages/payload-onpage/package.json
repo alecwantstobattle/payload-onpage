@@ -34,6 +34,14 @@
       "types": "./dist/react/index.d.ts",
       "import": "./dist/react/index.js"
     },
+    "./react/bridge": {
+      "types": "./dist/react/bridge.d.ts",
+      "import": "./dist/react/bridge.js"
+    },
+    "./react/bridge-runtime": {
+      "types": "./dist/react/bridge-runtime.d.ts",
+      "import": "./dist/react/bridge-runtime.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [
@@ -56,6 +64,7 @@
   "devDependencies": {
     "@eslint/js": "^9.16.0",
     "@payloadcms/ui": "3.96.0",
+    "@types/node": "22.19.9",
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
     "eslint": "^9.16.0",

@@ -1,6 +1,8 @@
 import { useDocumentEvents, useLivePreviewContext } from '@payloadcms/ui'
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
+import { useBridge } from './useBridge'
+
 const CANVAS_PADDING = 16
 
 type Size = { height: number; width: number }
@@ -47,15 +49,15 @@ export const EditorPane: React.FC = () => {
   } = useLivePreviewContext()
   const { mostRecentUpdate } = useDocumentEvents()
 
-  // Replacing the Live Preview window means posting the document event ourselves, so the page's
-  // RefreshRouteOnSave re-renders the Canvas after every save and autosave (ADR-0002).
+  const bridge = useBridge(iframeRef, url)
+  const { refresh } = bridge
+
+  // After every save and autosave, ask the Bridge to re-render the Canvas from the server.
   useEffect(() => {
-    if (!url || loadedURL !== url) {
-      return
+    if (mostRecentUpdate && url && loadedURL === url) {
+      refresh()
     }
-    const targetOrigin = new URL(url, window.location.href).origin
-    iframeRef.current?.contentWindow?.postMessage({ type: 'payload-document-event' }, targetOrigin)
-  }, [mostRecentUpdate, iframeRef, loadedURL, url])
+  }, [mostRecentUpdate, loadedURL, refresh, url])
 
   const stageRef = useRef<HTMLDivElement>(null)
   const stage = useElementSize(stageRef)
@@ -149,11 +151,41 @@ export const EditorPane: React.FC = () => {
             {Math.round(scale * 100)}%
           </span>
         )}
+        <span
+          data-onpage-bridge={bridge.connected ? 'connected' : 'waiting'}
+          style={{
+            alignItems: 'center',
+            color: 'var(--theme-elevation-500)',
+            display: 'inline-flex',
+            fontSize: 12,
+            gap: 4,
+            marginLeft: 'auto',
+          }}
+          title={
+            bridge.connected
+              ? 'The page is connected to the editor.'
+              : 'Waiting for the page to connect. Is <OnpageBridge /> rendered in draft mode?'
+          }
+        >
+          <span
+            aria-hidden
+            style={{
+              background: bridge.connected
+                ? 'var(--theme-success-500)'
+                : 'var(--theme-elevation-300)',
+              borderRadius: '50%',
+              display: 'inline-block',
+              height: 8,
+              width: 8,
+            }}
+          />
+          {bridge.connected ? 'Connected' : 'Connecting…'}
+        </span>
         {url && (
           <a
             href={url}
             rel="noreferrer"
-            style={{ color: 'var(--theme-elevation-600)', fontSize: 12, marginLeft: 'auto' }}
+            style={{ color: 'var(--theme-elevation-600)', fontSize: 12 }}
             target="_blank"
           >
             Open page ↗
