@@ -1,7 +1,8 @@
 import { useDocumentEvents, useLivePreviewContext } from '@payloadcms/ui'
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
-import { useBridge } from './useBridge'
+import { type BridgeConnection, useBridge } from './useBridge'
+import { useSelection } from './useSelection'
 
 const CANVAS_PADDING = 16
 
@@ -49,8 +50,25 @@ export const EditorPane: React.FC = () => {
   } = useLivePreviewContext()
   const { mostRecentUpdate } = useDocumentEvents()
 
-  const bridge = useBridge(iframeRef, url)
-  const { refresh } = bridge
+  const paneRef = useRef<HTMLDivElement>(null)
+  const showOnCanvas = useRef<BridgeConnection['select']>(() => {})
+  const selection = useSelection({
+    paneRef,
+    showOnCanvas: (path, options) => showOnCanvas.current(path, options),
+  })
+  const bridge = useBridge(iframeRef, url, {
+    // A Bridge that (re)connects — after a reload or locale switch — gets the current Selection.
+    onConnect: () => {
+      if (selection.selectedPath) {
+        showOnCanvas.current(selection.selectedPath)
+      }
+    },
+    onSelect: selection.fromCanvas,
+  })
+  const { refresh, select } = bridge
+  useEffect(() => {
+    showOnCanvas.current = select
+  }, [select])
 
   // After every save and autosave, ask the Bridge to re-render the Canvas from the server.
   useEffect(() => {
@@ -96,6 +114,8 @@ export const EditorPane: React.FC = () => {
   return (
     <div
       data-onpage-editor-pane=""
+      data-onpage-selection={selection.selectedPath ?? undefined}
+      ref={paneRef}
       style={{
         background: 'var(--theme-bg)',
         borderLeft: '1px solid var(--theme-elevation-100)',

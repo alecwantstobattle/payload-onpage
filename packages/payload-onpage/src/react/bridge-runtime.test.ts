@@ -1,30 +1,51 @@
-import { describe, expect, it, vi } from 'vitest'
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { createMessage } from '../protocol'
 import { deliver, linkedWindows } from '../protocol/test-utils'
 import { startBridge } from './bridge-runtime'
+import { OVERLAY_TAG } from './overlay'
+
+let stopBridge: (() => void) | null = null
 
 function setup() {
+  document.body.innerHTML = `
+    <div data-onpage-block="layout.0" data-onpage-block-type="content"><p id="a">A</p></div>
+    <div data-onpage-block="layout.1" data-onpage-block-type="cta"><p id="b">B</p></div>`
   const { admin, canvas } = linkedWindows('https://site.test')
-  const root = { dataset: {} as Record<string, string> }
-  const win = Object.assign(canvas, { document: { documentElement: root } }) as never
+  const root = document.documentElement
+  const win = Object.assign(canvas, { document }) as never
   const refresh = vi.fn()
   const stop = startBridge({ adminOrigin: admin.origin, refresh, win })
-  return { admin, canvas, refresh, root, stop }
+  stopBridge = stop
+  const welcome = (capabilities = ['refresh', 'select']) =>
+    deliver(canvas, createMessage('welcome', { capabilities }), admin.origin, admin)
+  return { admin, canvas, refresh, root, stop, welcome }
 }
+
+const nextFrame = () => new Promise((resolve) => setTimeout(resolve, 40))
+
+afterEach(() => {
+  stopBridge?.()
+  stopBridge = null
+})
 
 describe('startBridge', () => {
   it('says hello to the admin, marks the page and connects on welcome', () => {
-    const { admin, root } = setup()
-    expect(admin.sent[0]?.message).toMatchObject({ type: 'hello', capabilities: ['refresh'] })
+    const { admin, root, welcome } = setup()
+    expect(admin.sent[0]?.message).toMatchObject({
+      capabilities: ['refresh', 'select'],
+      type: 'hello',
+    })
     expect(root.dataset.onpageBridge).toBe('1')
     expect(root.dataset.onpageBridgeConnected).toBeUndefined()
+    welcome()
+    expect(root.dataset.onpageBridgeConnected).toBe('')
   })
 
   it('refreshes the page when the admin asks', () => {
-    const { admin, canvas, refresh, root } = setup()
-    deliver(canvas, createMessage('welcome', { capabilities: ['refresh'] }), admin.origin, admin)
-    expect(root.dataset.onpageBridgeConnected).toBe('')
+    const { admin, canvas, refresh, welcome } = setup()
+    welcome()
     deliver(canvas, createMessage('refresh', {}), admin.origin, admin)
     expect(refresh).toHaveBeenCalledOnce()
   })
@@ -35,11 +56,40 @@ describe('startBridge', () => {
     expect(refresh).not.toHaveBeenCalled()
   })
 
+  it('reports a Block clicked on the Canvas to an admin that can select', () => {
+    const { admin, welcome } = setup()
+    welcome()
+    document.getElementById('b')!.click()
+    expect(admin.sent.at(-1)?.message).toMatchObject({ path: 'layout.1', type: 'select' })
+  })
+
+  it('does not report selections to an admin without the select capability', () => {
+    const { admin, welcome } = setup()
+    welcome(['refresh'])
+    const before = admin.sent.length
+    document.getElementById('b')!.click()
+    expect(admin.sent).toHaveLength(before)
+  })
+
+  it('outlines the Selection the admin sends', async () => {
+    const { admin, canvas, welcome } = setup()
+    welcome()
+    deliver(canvas, createMessage('select', { path: 'layout.0' }), admin.origin, admin)
+    await nextFrame()
+    const outline = document
+      .querySelector(OVERLAY_TAG)!
+      .shadowRoot!.querySelector<HTMLElement>('[data-onpage-outline="selected"]')!
+    expect(outline.hidden).toBe(false)
+    expect(outline.dataset.onpagePath).toBe('layout.0')
+  })
+
   it('cleans up when stopped', () => {
     const { admin, canvas, refresh, root, stop } = setup()
     stop()
+    stopBridge = null
     deliver(canvas, createMessage('refresh', {}), admin.origin, admin)
     expect(refresh).not.toHaveBeenCalled()
     expect(root.dataset.onpageBridge).toBeUndefined()
+    expect(document.querySelector(OVERLAY_TAG)).toBeNull()
   })
 })

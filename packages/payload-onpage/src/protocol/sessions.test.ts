@@ -128,3 +128,51 @@ describe('origin and source checks', () => {
     expect(onRefresh).not.toHaveBeenCalled()
   })
 })
+
+describe('selection', () => {
+  function connectSelecting(options: { adminCaps?: string[]; bridgeCaps?: string[] } = {}) {
+    const { admin, canvas } = linkedWindows()
+    const onAdminSelect = vi.fn()
+    const onBridgeSelect = vi.fn()
+    const adminSession = createAdminSession({
+      capabilities: options.adminCaps,
+      onSelect: onAdminSelect,
+      peer: () => canvas,
+      peerOrigin: canvas.origin,
+      self: admin,
+    })
+    const bridgeSession = createBridgeSession({
+      capabilities: options.bridgeCaps,
+      onRefresh: vi.fn(),
+      onSelect: onBridgeSelect,
+      peer: () => canvas.parent,
+      peerOrigin: admin.origin,
+      self: canvas,
+    })
+    return { adminSession, bridgeSession, onAdminSelect, onBridgeSelect }
+  }
+
+  it('carries a Selection made on the Canvas to the admin', () => {
+    const { bridgeSession, onAdminSelect } = connectSelecting()
+    expect(bridgeSession.select('layout.1.columns.0.blocks.2')).toBe(true)
+    expect(onAdminSelect).toHaveBeenCalledWith('layout.1.columns.0.blocks.2')
+  })
+
+  it('carries a Selection made in the Form Column to the Canvas, with reveal', () => {
+    const { adminSession, onBridgeSelect } = connectSelecting()
+    expect(adminSession.select('layout.3', { reveal: true })).toBe(true)
+    expect(onBridgeSelect).toHaveBeenCalledWith('layout.3', true)
+    adminSession.select(null)
+    expect(onBridgeSelect).toHaveBeenLastCalledWith(null, false)
+  })
+
+  it('is not sent to a peer that did not advertise select (an older Bridge or admin)', () => {
+    const oldBridge = connectSelecting({ bridgeCaps: ['refresh'] })
+    expect(oldBridge.adminSession.select('layout.0')).toBe(false)
+    expect(oldBridge.onBridgeSelect).not.toHaveBeenCalled()
+
+    const oldAdmin = connectSelecting({ adminCaps: ['refresh'] })
+    expect(oldAdmin.bridgeSession.select('layout.0')).toBe(false)
+    expect(oldAdmin.onAdminSelect).not.toHaveBeenCalled()
+  })
+})

@@ -7,27 +7,46 @@ export type BridgeConnection = {
   connected: boolean
   /** Re-renders the Canvas after a save. */
   refresh: () => void
+  /** Shows the Selection on the Canvas; `reveal` scrolls the Block into view. */
+  select: (path: null | string, options?: { reveal?: boolean }) => void
+}
+
+export type BridgeEvents = {
+  /** The Bridge connected (again, after the Canvas reloads or navigates). */
+  onConnect?: () => void
+  /** The editor selected a Block on the Canvas. */
+  onSelect?: (path: null | string) => void
 }
 
 /** The Editor Pane's end of the protocol, talking to the Bridge inside the Canvas iframe. */
 export function useBridge(
   iframeRef: React.RefObject<HTMLIFrameElement | null>,
   url: null | string | undefined,
+  events: BridgeEvents = {},
 ): BridgeConnection {
   const sessionRef = useRef<AdminSession | null>(null)
+  const eventsRef = useRef(events)
   const [connected, setConnected] = useState(false)
+
+  useEffect(() => {
+    eventsRef.current = events
+  })
 
   useEffect(() => {
     if (!url) {
       return
     }
     const session = createAdminSession({
-      onConnect: () => setConnected(true),
+      onConnect: () => {
+        setConnected(true)
+        eventsRef.current.onConnect?.()
+      },
       onReject: (reason, data) => {
         if (process.env.NODE_ENV !== 'production') {
           console.warn(`[payload-onpage] Editor Pane ignored a ${reason} message`, data)
         }
       },
+      onSelect: (path) => eventsRef.current.onSelect?.(path),
       peer: () => iframeRef.current?.contentWindow,
       peerOrigin: new URL(url, window.location.href).origin,
       self: window,
@@ -51,5 +70,9 @@ export function useBridge(
     )
   }, [iframeRef, url])
 
-  return { connected, refresh }
+  const select = useCallback((path: null | string, options?: { reveal?: boolean }) => {
+    sessionRef.current?.select(path, options)
+  }, [])
+
+  return { connected, refresh, select }
 }
