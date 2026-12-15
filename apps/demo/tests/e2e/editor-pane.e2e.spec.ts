@@ -106,9 +106,18 @@ test.describe('Editor Pane', () => {
     await expect(page.locator('[data-onpage-canvas]')).toHaveCSS('width', '1280px')
   })
 
-  test('autosaved changes in the Form Column appear on the Canvas', async () => {
+  test('the Bridge in the Canvas connects to the Editor Pane', async () => {
+    const pane = await openEditorPane()
+
+    await expect(pane.locator('[data-onpage-bridge="connected"]')).toBeVisible({ timeout: 60_000 })
+    await expect(canvas().locator('html')).toHaveAttribute('data-onpage-bridge-connected', '')
+  })
+
+  test('autosaved changes in the Form Column appear on the Canvas via the Bridge', async () => {
     await openEditorPane()
     await expect(canvas().getByText(marker)).toBeVisible({ timeout: 60_000 })
+    // Payload's stock listener is gone from the demo, so only the Bridge can refresh the Canvas.
+    await expect(page.locator('[data-onpage-bridge="connected"]')).toBeVisible({ timeout: 60_000 })
 
     const suffix = ` edited ${Date.now()}`
     const editor = page
@@ -130,6 +139,26 @@ test.describe('Editor Pane', () => {
     await openEditorPane('en')
     await expect(page.locator('[data-onpage-canvas]')).toHaveAttribute('src', /locale=en/)
     await expect(canvas().getByText(marker)).toBeVisible({ timeout: 60_000 })
+  })
+
+  test('a draft-mode page outside the Canvas does not start the Bridge', async () => {
+    // Same signed-in user, but the page opens in its own tab instead of the admin iframe.
+    await page.goto(`${serverURL}/api/onpage/preview?path=${encodeURIComponent(`/${slug}`)}`)
+    await expect(page.getByText(marker)).toBeVisible({ timeout: 60_000 })
+    await page.waitForLoadState('networkidle')
+
+    expect(await page.locator('html').getAttribute('data-onpage-bridge')).toBeNull()
+  })
+
+  // That public pages also download none of the runtime is checked on the production build by
+  // scripts/check-bridge-bundle.mjs (dev mode preloads dynamic chunks).
+  test('the public site never starts the Bridge', async ({ browser }) => {
+    const visitor = await (await browser.newContext()).newPage()
+    await visitor.goto(serverURL)
+    await visitor.waitForLoadState('networkidle')
+
+    expect(await visitor.locator('html').getAttribute('data-onpage-bridge')).toBeNull()
+    await visitor.context().close()
   })
 
   test('the preview endpoint refuses unauthenticated requests', async ({ request }) => {

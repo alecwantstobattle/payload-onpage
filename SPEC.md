@@ -74,7 +74,7 @@ Inserting a block opens Payload's own block-selection drawer (falls back to a cu
 ### Frontend side: the Bridge
 
 - A preview route handler enables Next.js `draftMode()` (behind Payload auth or a secret), forwards the admin's current locale, and redirects to the page. Data fetching uses `draft: true` when draft mode is on.
-- The Bridge is inert unless it is running inside the admin iframe **and** draft mode is on. It accepts messages only from the configured admin origin and lazy-loads all editing UI, so public visitors pay ~zero bytes.
+- The Bridge is inert unless it is running inside the admin iframe **and** draft mode is on. Developers render `<OnpageBridge />` only in draft mode (`{isEnabled && <OnpageBridge />}` in the frontend layout); inside the iframe it lazy-loads the Bridge runtime and all editing UI, so public visitors download none of it (checked against the production build). It accepts messages only from the configured admin origin (default: the page's own origin).
 - `<RenderBlocks>` wraps each block with a Block Marker and its container with a Drop Zone Marker (blocks field path + allowed block types) — automatically, no developer work. Drop Zone Markers ship in v1 even though v1 barely uses them, to avoid a breaking DOM contract later.
 - Developers mark inline-editable text with `<h2 {...field('heading')}>`, which emits a `data-onpage-field` Field Marker. See [ADR-0004](./docs/adr/0004-explicit-field-markers.md).
 - The Overlay (selection outlines, floating toolbar, "+" insert buttons, placeholders, validation badges) renders **inside the iframe in a shadow DOM**. See [ADR-0005](./docs/adr/0005-overlay-renders-inside-the-canvas.md).

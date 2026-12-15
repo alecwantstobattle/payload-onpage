@@ -1,5 +1,3 @@
-/**
- * Frontend entry point: the Bridge, `<RenderBlocks>` and the `field()` marker helper
- * will be exported from here.
- */
-export {}
+// Client components are imported through their own entry so the 'use client' boundary survives
+// bundling; this entry stays usable from Server Components.
+export { OnpageBridge, type OnpageBridgeProps } from 'payload-onpage/react/bridge'
