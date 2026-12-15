@@ -8,6 +8,8 @@ It started as Payload's official [website template](https://github.com/payloadcm
 
 - `onpage()` in `src/plugins/index.ts`, with custom Canvas viewport presets and a `path` mapping (`home` → `/`).
 - `<OnpageBridge />` in the frontend layout, rendered only in draft mode. Payload's stock `LivePreviewListener` is removed from the pages route, so the Canvas refreshes only through the Bridge. `pnpm check:bridge-bundle` (after `pnpm build`) verifies no public page references the Bridge runtime.
+- The page layout renders through `<RenderBlocks>` from `payload-onpage/react` (`src/blocks/RenderBlocks.tsx`), which marks every Block and Drop Zone for the editor with no visual change for visitors.
+- A `Columns` block (`src/blocks/Columns`): up to four columns, each with its own blocks field, to prove selection and editing work on nested Blocks (`layout.1.columns.0.blocks.2`).
 - Localization (English and Spanish). Page `title` and the hero's rich text are localized; in draft mode the page reads the admin's locale from `?locale=`.
 
 ## Resetting the local database

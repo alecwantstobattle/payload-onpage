@@ -1,4 +1,5 @@
-import { createBridgeSession, PROTOCOL_VERSION } from '../protocol'
+import { type BridgeSession, createBridgeSession, PROTOCOL_VERSION } from '../protocol'
+import { createSelectionController } from './selection'
 
 export type StartBridgeOptions = {
   /** The admin's origin; messages from anywhere else are ignored. */
@@ -7,31 +8,39 @@ export type StartBridgeOptions = {
   refresh: () => void
   /** For tests. Defaults to the global `window`. */
   win?: Pick<Window, 'addEventListener' | 'parent' | 'removeEventListener'> & {
-    document?: Pick<Document, 'documentElement'>
+    document: Document
   }
 }
 
 /**
  * The Bridge's runtime, loaded only inside the admin's Canvas iframe. Connects to the Editor
- * Pane and refreshes the page when asked. Returns a function that disconnects.
+ * Pane, refreshes the page when asked, and keeps the Selection in sync with it, drawn by the
+ * Overlay. Returns a function that disconnects and removes the Overlay.
  */
 export function startBridge({
   adminOrigin,
   refresh,
   win = window,
 }: StartBridgeOptions): () => void {
-  const root = win.document?.documentElement
-  if (root) {
-    root.dataset.onpageBridge = String(PROTOCOL_VERSION)
-  }
+  const root = win.document.documentElement
+  root.dataset.onpageBridge = String(PROTOCOL_VERSION)
 
-  const session = createBridgeSession({
+  // The session is created below; the Selection only reports to it after that.
+  let session: BridgeSession | null = null
+  const selection = createSelectionController({
+    doc: win.document,
+    onSelect: (path) => session?.select(path),
+  })
+
+  session = createBridgeSession({
     onConnect: () => {
-      if (root) {
-        root.dataset.onpageBridgeConnected = ''
-      }
+      root.dataset.onpageBridgeConnected = ''
     },
-    onRefresh: refresh,
+    onRefresh: () => {
+      selection.beforeRefresh()
+      refresh()
+    },
+    onSelect: (path, reveal) => selection.select(path, reveal),
     onReject: (reason, data) => {
       if (process.env.NODE_ENV !== 'production') {
         console.warn(`[payload-onpage] Bridge ignored a ${reason} message`, data)
@@ -43,10 +52,9 @@ export function startBridge({
   })
 
   return () => {
-    session.close()
-    if (root) {
-      delete root.dataset.onpageBridge
-      delete root.dataset.onpageBridgeConnected
-    }
+    session?.close()
+    selection.destroy()
+    delete root.dataset.onpageBridge
+    delete root.dataset.onpageBridgeConnected
   }
 }

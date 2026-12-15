@@ -55,3 +55,33 @@ describe('parseMessage', () => {
     expect(parseMessage(data, BRIDGE_TO_ADMIN)).toEqual({ ok: false, reason: 'malformed' })
   })
 })
+
+describe('select', () => {
+  const accept = ['select'] as const
+
+  it.each([
+    ['a top-level Block', { path: 'layout.0' }],
+    ['a nested Block, revealed', { path: 'layout.1.columns.0.blocks.2', reveal: true }],
+    ['clearing the Selection', { path: null }],
+  ])('accepts %s', (_, payload) => {
+    expect(parseMessage(createMessage('select', payload), accept).ok).toBe(true)
+  })
+
+  it.each([
+    ['a missing path', {}],
+    ['an empty path', { path: '' }],
+    ['a selector smuggled in as a path', { path: 'layout"] , *' }],
+    ['a numeric path', { path: 3 }],
+    ['a non-boolean reveal', { path: 'layout.0', reveal: 'yes' }],
+  ])('rejects %s as malformed', (_, payload) => {
+    expect(parseMessage(createMessage('select', payload as never), accept)).toEqual({
+      ok: false,
+      reason: 'malformed',
+    })
+  })
+
+  it('travels both ways', () => {
+    expect(BRIDGE_TO_ADMIN).toContain('select')
+    expect(ADMIN_TO_BRIDGE).toContain('select')
+  })
+})

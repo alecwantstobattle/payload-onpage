@@ -6,12 +6,13 @@ import {
   createMessage,
   type HelloMessage,
   type RefreshMessage,
+  type SelectMessage,
   type WelcomeMessage,
 } from './messages'
 
 /** What this version of each side can do. */
-export const BRIDGE_CAPABILITIES: readonly Capability[] = ['refresh']
-export const ADMIN_CAPABILITIES: readonly Capability[] = ['refresh']
+export const BRIDGE_CAPABILITIES: readonly Capability[] = ['refresh', 'select']
+export const ADMIN_CAPABILITIES: readonly Capability[] = ['refresh', 'select']
 
 type SessionOptions = {
   capabilities?: readonly string[]
@@ -25,6 +26,8 @@ export type BridgeSession = {
   /** The admin's capabilities once the handshake completes, else null. */
   readonly adminCapabilities: readonly string[] | null
   close(): void
+  /** Tells the admin the editor selected a Block on the Canvas. False if it can't take it. */
+  select(path: null | string): boolean
 }
 
 /** The Canvas side: says hello on start, then acts on the admin's messages. */
@@ -32,6 +35,7 @@ export function createBridgeSession(
   options: SessionOptions & {
     onConnect?: (adminCapabilities: readonly string[]) => void
     onRefresh: () => void
+    onSelect?: (path: null | string, reveal: boolean) => void
   },
 ): BridgeSession {
   const capabilities = options.capabilities ?? BRIDGE_CAPABILITIES
@@ -50,6 +54,11 @@ export function createBridgeSession(
             options.onRefresh()
           }
           break
+        case 'select':
+          if (capabilities.includes('select')) {
+            options.onSelect?.(message.path, message.reveal ?? false)
+          }
+          break
       }
     },
     onReject: options.onReject,
@@ -65,6 +74,9 @@ export function createBridgeSession(
       return adminCapabilities
     },
     close: () => channel.close(),
+    select: (path) =>
+      Boolean(adminCapabilities?.includes('select')) &&
+      channel.send(createMessage<SelectMessage>('select', { path })),
   }
 }
 
@@ -76,12 +88,18 @@ export type AdminSession = {
   refresh(): boolean
   /** Forget the Bridge, e.g. when the Canvas navigates; a new hello reconnects. */
   reset(): void
+  /**
+   * Shows the Selection on the Canvas; `reveal` scrolls the Block into view. False if no Bridge
+   * that can select is connected.
+   */
+  select(path: null | string, options?: { reveal?: boolean }): boolean
 }
 
 /** The Editor Pane side: answers the Bridge's hello and sends it commands. */
 export function createAdminSession(
   options: SessionOptions & {
     onConnect?: (bridgeCapabilities: readonly string[]) => void
+    onSelect?: (path: null | string) => void
   },
 ): AdminSession {
   const capabilities = options.capabilities ?? ADMIN_CAPABILITIES
@@ -90,10 +108,19 @@ export function createAdminSession(
   const channel: Channel = createChannel({
     accept: BRIDGE_TO_ADMIN,
     onMessage: (message) => {
-      if (message.type === 'hello') {
-        bridgeCapabilities = message.capabilities
-        channel.send(createMessage<WelcomeMessage>('welcome', { capabilities: [...capabilities] }))
-        options.onConnect?.(bridgeCapabilities)
+      switch (message.type) {
+        case 'hello':
+          bridgeCapabilities = message.capabilities
+          channel.send(
+            createMessage<WelcomeMessage>('welcome', { capabilities: [...capabilities] }),
+          )
+          options.onConnect?.(bridgeCapabilities)
+          break
+        case 'select':
+          if (capabilities.includes('select')) {
+            options.onSelect?.(message.path)
+          }
+          break
       }
     },
     onReject: options.onReject,
@@ -113,5 +140,8 @@ export function createAdminSession(
     reset: () => {
       bridgeCapabilities = null
     },
+    select: (path, { reveal = false } = {}) =>
+      Boolean(bridgeCapabilities?.includes('select')) &&
+      channel.send(createMessage<SelectMessage>('select', { path, reveal })),
   }
 }
