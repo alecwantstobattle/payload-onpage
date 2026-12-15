@@ -3,3 +3,12 @@
 The development playground, end-to-end test target and (later) public demo for `payload-onpage`.
 
 It started as Payload's official [website template](https://github.com/payloadcms/payload/tree/main/templates/website) (MIT), version 3.96.0, and consumes the local `payload-onpage` package through the pnpm workspace. See the [root README](../../README.md) for setup.
+
+## What the demo adds to the template
+
+- `onpage()` in `src/plugins/index.ts`, with custom Canvas viewport presets and a `path` mapping (`home` → `/`).
+- Localization (English and Spanish). Page `title` and the hero's rich text are localized; in draft mode the page reads the admin's locale from `?locale=`.
+
+## Resetting the local database
+
+Payload pushes schema changes in development. Some changes (such as turning on localization) move columns, and the push then stops at an interactive prompt in the terminal running `pnpm dev`. Either answer it there, or reset the local database: drop and recreate it, start `pnpm dev`, create the first user, and seed from the admin dashboard.

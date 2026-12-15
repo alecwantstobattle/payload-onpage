@@ -92,5 +92,16 @@ export const plugins: Plugin[] = [
   }),
   onpage({
     collections: ['pages'],
+    // Custom viewport presets for the Canvas (overrides admin.livePreview.breakpoints).
+    breakpoints: [
+      { name: 'desktop', label: 'Desktop', width: 1440, height: 900 },
+      { name: 'laptop', label: 'Laptop', width: 1280, height: 800 },
+      { name: 'tablet', label: 'Tablet', width: 768, height: 1024 },
+      { name: 'mobile', label: 'Mobile', width: 375, height: 667 },
+    ],
+    path: ({ data }) => {
+      if (typeof data.slug !== 'string' || !data.slug) return null
+      return data.slug === 'home' ? '/' : `/${encodeURIComponent(data.slug)}`
+    },
   }),
 ]
