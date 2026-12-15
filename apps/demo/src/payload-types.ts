@@ -201,7 +201,7 @@ export interface Page {
       | null;
     media?: (number | null) | Media;
   };
-  layout: (CallToActionBlock | ContentBlock | MediaBlock | ArchiveBlock | FormBlock)[];
+  layout: (CallToActionBlock | ContentBlock | MediaBlock | ArchiveBlock | FormBlock | SpikeSectionBlock)[];
   meta?: {
     title?: string | null;
     /**
@@ -775,6 +775,17 @@ export interface Form {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "SpikeSectionBlock".
+ */
+export interface SpikeSectionBlock {
+  heading?: string | null;
+  children?: (ContentBlock | CallToActionBlock)[] | null;
+  id?: string | null;
+  blockName?: string | null;
+  blockType: 'spikeSection';
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "redirects".
  */
 export interface Redirect {
@@ -1081,6 +1092,7 @@ export interface PagesSelect<T extends boolean = true> {
         mediaBlock?: T | MediaBlockSelect<T>;
         archive?: T | ArchiveBlockSelect<T>;
         formBlock?: T | FormBlockSelect<T>;
+        spikeSection?: T | SpikeSectionBlockSelect<T>;
       };
   meta?:
     | T
@@ -1177,6 +1189,21 @@ export interface FormBlockSelect<T extends boolean = true> {
   form?: T;
   enableIntro?: T;
   introContent?: T;
+  id?: T;
+  blockName?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "SpikeSectionBlock_select".
+ */
+export interface SpikeSectionBlockSelect<T extends boolean = true> {
+  heading?: T;
+  children?:
+    | T
+    | {
+        content?: T | ContentBlockSelect<T>;
+        cta?: T | CallToActionBlockSelect<T>;
+      };
   id?: T;
   blockName?: T;
 }

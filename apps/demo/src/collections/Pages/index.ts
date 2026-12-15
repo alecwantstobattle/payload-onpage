@@ -7,6 +7,7 @@ import { CallToAction } from '../../blocks/CallToAction/config'
 import { Content } from '../../blocks/Content/config'
 import { FormBlock } from '../../blocks/Form/config'
 import { MediaBlock } from '../../blocks/MediaBlock/config'
+import { SpikeSection } from '../../spike/SpikeSection'
 import { hero } from '@/heros/config'
 import { slugField } from 'payload'
 import { populatePublishedAt } from '../../hooks/populatePublishedAt'
@@ -37,6 +38,14 @@ export const Pages: CollectionConfig<'pages'> = {
     slug: true,
   },
   admin: {
+    // SPIKE for #2: replace the Live Preview slot with the spike pane.
+    components: {
+      views: {
+        edit: {
+          livePreview: { Component: '@/spike/SpikePane#SpikePane' },
+        },
+      },
+    },
     defaultColumns: ['title', 'slug', 'updatedAt'],
     livePreview: {
       url: ({ data, req }) =>
@@ -72,7 +81,7 @@ export const Pages: CollectionConfig<'pages'> = {
             {
               name: 'layout',
               type: 'blocks',
-              blocks: [CallToAction, Content, MediaBlock, Archive, FormBlock],
+              blocks: [CallToAction, Content, MediaBlock, Archive, FormBlock, SpikeSection],
               required: true,
               admin: {
                 initCollapsed: true,
