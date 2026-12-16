@@ -325,3 +325,39 @@ describe('inline editing', () => {
     expect(onEditable).not.toHaveBeenCalled()
   })
 })
+
+describe('validation errors', () => {
+  function connectErrors(options: { adminCaps?: string[]; bridgeCaps?: string[] } = {}) {
+    const { admin, canvas } = linkedWindows()
+    const onErrors = vi.fn()
+    const adminSession = createAdminSession({
+      capabilities: options.adminCaps,
+      peer: () => canvas,
+      peerOrigin: canvas.origin,
+      self: admin,
+    })
+    createBridgeSession({
+      capabilities: options.bridgeCaps,
+      onErrors,
+      onRefresh: vi.fn(),
+      peer: () => canvas.parent,
+      peerOrigin: admin.origin,
+      self: canvas,
+    })
+    return { adminSession, onErrors }
+  }
+
+  it('carries the error Paths to the Bridge, and clears them with an empty list', () => {
+    const { adminSession, onErrors } = connectErrors()
+    expect(adminSession.errors(['layout.0.heading'])).toBe(true)
+    expect(onErrors).toHaveBeenCalledWith(['layout.0.heading'])
+    adminSession.errors([])
+    expect(onErrors).toHaveBeenLastCalledWith([])
+  })
+
+  it('is not sent to a Bridge that did not advertise errors', () => {
+    const { adminSession, onErrors } = connectErrors({ bridgeCaps: ['refresh', 'select'] })
+    expect(adminSession.errors(['layout.0.heading'])).toBe(false)
+    expect(onErrors).not.toHaveBeenCalled()
+  })
+})

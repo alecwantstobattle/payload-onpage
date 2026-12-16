@@ -448,9 +448,9 @@ export interface User {
  */
 export interface CallToActionBlock {
   /**
-   * Shown above the rich text. Editable on the page.
+   * Shown above the rich text. Editable on the page. Required to publish.
    */
-  heading?: string | null;
+  heading: string;
   /**
    * Plain text, shown above the rich text. Editable on the page.
    */

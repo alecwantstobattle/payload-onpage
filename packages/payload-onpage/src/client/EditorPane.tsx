@@ -3,6 +3,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import { type BridgeConnection, useBridge } from './useBridge'
 import { useBlockOperations } from './useBlockOperations'
+import { useCanvasErrors } from './useCanvasErrors'
 import { useInlineFields } from './useInlineFields'
 import { useInsert } from './useInsert'
 import { useSelection } from './useSelection'
@@ -71,11 +72,17 @@ export const EditorPane: React.FC = () => {
     selectAfterChange: selection.selectAfterChange,
   })
   const inline = useInlineFields({ revealField: selection.revealField })
+  const errors = useCanvasErrors()
+  const showErrors = useRef<BridgeConnection['errors']>(() => {})
   const bridge = useBridge(iframeRef, url, {
-    // A Bridge that (re)connects — after a reload or locale switch — gets the current Selection.
+    // A Bridge that (re)connects — after a reload or locale switch — gets the current Selection
+    // and errors.
     onConnect: () => {
       if (selection.selectedPath) {
         showOnCanvas.current(selection.selectedPath)
+      }
+      if (errors.length > 0) {
+        showErrors.current(errors)
       }
     },
     onEdit: inline.edit,
@@ -84,11 +91,20 @@ export const EditorPane: React.FC = () => {
     onPatch: inline.patch,
     onSelect: selection.fromCanvas,
   })
-  const { placeholder, refresh, select } = bridge
+  const { connected, errors: sendErrors, placeholder, refresh, select } = bridge
   useEffect(() => {
     showOnCanvas.current = select
+    showErrors.current = sendErrors
     placeholderRef.current = placeholder
-  }, [placeholder, select])
+  }, [placeholder, select, sendErrors])
+
+  // Validation errors follow the form: shown after a failed save or publish, cleared as they're
+  // fixed.
+  useEffect(() => {
+    if (connected) {
+      sendErrors(errors)
+    }
+  }, [connected, errors, sendErrors])
 
   // After every save and autosave, ask the Bridge to re-render the Canvas from the server.
   useEffect(() => {

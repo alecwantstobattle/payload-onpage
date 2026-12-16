@@ -25,10 +25,18 @@ export type InsertButton = {
 /** The toolbar on the selected Block. `disabled` lists the operations that can't apply. */
 export type Toolbar = { disabled: BlockOperation[]; element: Element; path: string }
 
+/** Validation errors: Blocks holding `count` errors, and Field Markers whose field has one. */
+export type ErrorMarks = {
+  blocks: { count: number; element: Element; path: string }[]
+  fields: { element: Element; path: string }[]
+}
+
 export type Overlay = {
   destroy(): void
   /** Draws (or hides, for null) one outline around `element`. */
   draw(kind: OutlineKind, target: { element: Element; label: string; path: string } | null): void
+  /** Outlines exactly these errored Blocks (with a count badge) and Field Markers. */
+  drawErrors(marks: ErrorMarks): void
   /** Shows exactly these "+" buttons. */
   drawInserts(buttons: InsertButton[]): void
   /** Dims exactly these Blocks: deleted, waiting for the refresh to take them away. */
@@ -64,6 +72,7 @@ const CSS = `
   contain: layout style !important;
 }
 .outline {
+  z-index: 1;
   position: fixed;
   top: 0;
   left: 0;
@@ -92,7 +101,37 @@ const CSS = `
 .outline[data-onpage-outline='field'] .label,
 .outline[data-onpage-outline='editing'] .label { display: none; }
 .outline[data-onpage-at-top] .label { transform: none; border-radius: 0 0 3px 0; }
+.error {
+  position: fixed;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  pointer-events: none;
+  border-radius: 2px;
+}
+.error[hidden] { display: none; }
+.error[data-onpage-error-block] { outline: 2px solid #dc2626; outline-offset: -2px; }
+.error[data-onpage-error-field] {
+  outline: 2px solid #dc2626;
+  outline-offset: 2px;
+  background: rgb(220 38 38 / 0.08);
+}
+.badge {
+  position: absolute;
+  top: 0;
+  right: 0;
+  min-width: 18px;
+  padding: 1px 6px;
+  border-radius: 0 0 0 4px;
+  background: #dc2626;
+  color: #fff;
+  font: 600 11px/16px system-ui, -apple-system, 'Segoe UI', sans-serif;
+  text-align: center;
+  white-space: nowrap;
+}
+.error[data-onpage-error-field] .badge { display: none; }
 .insert {
+  z-index: 2;
   position: fixed;
   top: 0;
   left: 0;
@@ -119,6 +158,7 @@ const CSS = `
 .insert:hover, .insert:focus-visible { background: #1d4ed8; outline: 2px solid #93c5fd; }
 .insert[data-kind='empty'] { transform: translate(-50%, 0); padding: 0 10px; font-size: 12px; }
 .toolbar {
+  z-index: 2;
   position: fixed;
   top: 0;
   left: 0;
@@ -229,9 +269,10 @@ export function createOverlay(
   }
   root.append(toolbar)
 
-  // "+" buttons and removal boxes are pooled and reused frame to frame.
+  // "+" buttons, removal and error boxes are pooled and reused frame to frame.
   const inserts: HTMLButtonElement[] = []
   const removals: HTMLElement[] = []
+  const errors: { badge: HTMLElement; box: HTMLElement }[] = []
   root.addEventListener('click', (event) => {
     const target = event.target as Element | null
     const insert = target?.closest?.('[data-onpage-insert]')
@@ -255,6 +296,36 @@ export function createOverlay(
 
   return {
     destroy: () => host.remove(),
+    drawErrors: ({ blocks, fields }) => {
+      const marks = [
+        ...blocks.map((b) => ({ ...b, kind: 'block' as const })),
+        ...fields.map((f) => ({ ...f, count: 0, kind: 'field' as const })),
+      ]
+      while (errors.length < marks.length) {
+        const box = doc.createElement('div')
+        box.className = 'error'
+        box.setAttribute('aria-hidden', 'true')
+        const badge = doc.createElement('span')
+        badge.className = 'badge'
+        box.append(badge)
+        root.append(box)
+        errors.push({ badge, box })
+      }
+      errors.forEach(({ badge, box }, i) => {
+        const mark = marks[i]
+        box.hidden = !mark
+        box.toggleAttribute('data-onpage-error-block', mark?.kind === 'block')
+        box.toggleAttribute('data-onpage-error-field', mark?.kind === 'field')
+        if (!mark) {
+          delete box.dataset.onpagePath
+          return
+        }
+        box.dataset.onpagePath = mark.path
+        badge.textContent = mark.kind === 'block' ? String(mark.count) : ''
+        badge.title = mark.count === 1 ? '1 error' : `${mark.count} errors`
+        place(box, mark.element.getBoundingClientRect())
+      })
+    },
     drawInserts: (buttons) => {
       while (inserts.length < buttons.length) {
         const button = doc.createElement('button')

@@ -4,6 +4,7 @@
  * type is validated at runtime, because anything can post to a window.
  */
 
+import { MAX_ERRORS } from '../errors'
 import { INLINE_REFUSALS, type InlineRefusal } from '../inline'
 import { BLOCK_OPERATIONS, type BlockOperation, isPath } from '../path'
 
@@ -11,7 +12,7 @@ export const PROTOCOL = 'payload-onpage'
 export const PROTOCOL_VERSION = 1
 
 /** What each side can do. Messages for a capability are sent only if the peer advertised it. */
-export type Capability = 'inline' | 'insert' | 'operation' | 'refresh' | 'select'
+export type Capability = 'errors' | 'inline' | 'insert' | 'operation' | 'refresh' | 'select'
 
 type Envelope = { protocol: typeof PROTOCOL; version: number }
 
@@ -63,11 +64,21 @@ export type EditableMessage = Envelope & {
 }
 /** Bridge → admin: the editor typed into the Inline Field at `path`; its value is now `value`. */
 export type PatchMessage = Envelope & { path: string; type: 'patch'; value: string }
+/**
+ * Admin → Bridge: the fields that currently show a validation error, by Path (empty once they are
+ * fixed). Replaces the previous list.
+ */
+export type ErrorsMessage = Envelope & { paths: string[]; type: 'errors' }
 
 export type BridgeToAdmin =
   EditMessage | HelloMessage | InsertMessage | OperationMessage | PatchMessage | SelectMessage
 export type AdminToBridge =
-  EditableMessage | PlaceholderMessage | RefreshMessage | SelectMessage | WelcomeMessage
+  | EditableMessage
+  | ErrorsMessage
+  | PlaceholderMessage
+  | RefreshMessage
+  | SelectMessage
+  | WelcomeMessage
 export type Message = AdminToBridge | BridgeToAdmin
 export type MessageType = Message['type']
 
@@ -85,6 +96,7 @@ export const ADMIN_TO_BRIDGE = [
   'select',
   'placeholder',
   'editable',
+  'errors',
 ] as const satisfies readonly AdminToBridge['type'][]
 
 type Payload<M extends Message> = Omit<M, keyof Envelope | 'type'>
@@ -130,6 +142,8 @@ const payloadValidators: Record<MessageType, (data: Record<string, unknown>) => 
     (data.ok === true
       ? typeof data.multiline === 'boolean'
       : data.ok === false && (INLINE_REFUSALS as readonly unknown[]).includes(data.reason)),
+  errors: (data) =>
+    Array.isArray(data.paths) && data.paths.length <= MAX_ERRORS && data.paths.every(isPath),
   hello: (data) => isCapabilityList(data.capabilities),
   insert: (data) => isPath(data.path) && isRowIndex(data.index),
   patch: (data) => isPath(data.path) && isText(data.value),

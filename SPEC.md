@@ -81,7 +81,7 @@ Inserting a block opens Payload's own block-selection drawer (`BlocksDrawer`, ex
 
 ### Protocol
 
-Admin ↔ Bridge communication is a typed, versioned, runtime-validated `postMessage` message set (discriminated union: `select`, `insert`, `operation`, `placeholder`, `refresh`, `edit`, `editable`, `patch`, …).
+Admin ↔ Bridge communication is a typed, versioned, runtime-validated `postMessage` message set (discriminated union: `select`, `insert`, `operation`, `placeholder`, `refresh`, `edit`, `editable`, `patch`, `errors`, …).
 
 - Inline editing is a round trip: clicking a Field Marker sends `edit` (Path + the element's text), the admin answers `editable` (yes, with whether line breaks are allowed, or no, with a reason), and each keystroke sends `patch` with the field's whole new value. The admin only takes patches for the field it last approved.
 
@@ -115,7 +115,7 @@ Behaviour:
 - **Inline Fields:** `text` and `textarea` only. Rich text (Lexical), uploads and relationships are edited in the form column only.
 - **Marker mismatch:** if a Field Marker's element text does not equal the field value verbatim (e.g. truncated or formatted), or the element holds more than one text node, the Bridge downgrades it to "click focuses the field in the form column" and logs a dev-mode warning. The same happens for markers on other field types and on read-only fields. Empty values can't be edited in place (there's no text to click) and focus the form column without a warning.
 - **Typing:** plain text only (no formatting, pasted markup or drops). Enter and Escape end a `text` field; in a `textarea`, Enter adds a line break. While typing, the field's row is expanded in the form column so the editor sees the same value.
-- **Validation errors** from form state are shown on the Canvas: the offending block outlined, an error-count badge, the field marker highlighted.
+- **Validation errors** from form state are shown on the Canvas: the offending block outlined, an error-count badge, the field marker highlighted. They follow the Form Column exactly: the admin sends the Paths of fields Payload shows an error for (failed validation, once a save or publish was attempted), and the Bridge counts each one on the innermost Block on the page along its Path, so an error in a nested Block shows on that Block. Fixing a field clears its error; as in Payload, a successful autosave hides the rest until the next publish. Clicking an errored Block selects it, so the Form Column shows the message.
 - **No global undo.** Native Ctrl+Z inside inline text; versions/autosave history for recovery.
 
 ### v1 definition of done

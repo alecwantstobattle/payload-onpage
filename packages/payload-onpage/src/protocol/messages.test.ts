@@ -206,3 +206,30 @@ describe('inline editing', () => {
     ).toEqual({ ok: false, reason: 'unknown-type' })
   })
 })
+
+describe('errors', () => {
+  it('accepts a list of Paths, including an empty one', () => {
+    for (const paths of [[], ['title', 'layout.1.columns.0.blocks.2.heading']]) {
+      expect(parseMessage(createMessage('errors', { paths }), ADMIN_TO_BRIDGE).ok).toBe(true)
+    }
+  })
+
+  it.each([
+    ['no list', {}],
+    ['a list of non-Paths', { paths: ['a"]'] }],
+    ['a list that is not an array', { paths: 'title' }],
+    ['a list longer than the cap', { paths: Array.from({ length: 501 }, (_, i) => `f${i}`) }],
+  ] as const)('rejects %s', (_, payload) => {
+    expect(parseMessage(createMessage('errors', payload as never), ADMIN_TO_BRIDGE)).toEqual({
+      ok: false,
+      reason: 'malformed',
+    })
+  })
+
+  it('flows admin → Bridge only', () => {
+    expect(parseMessage(createMessage('errors', { paths: [] }), BRIDGE_TO_ADMIN)).toEqual({
+      ok: false,
+      reason: 'unknown-type',
+    })
+  })
+})
