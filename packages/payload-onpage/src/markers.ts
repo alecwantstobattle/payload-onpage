@@ -11,6 +11,8 @@ export const BLOCK_TYPE_ATTR = 'data-onpage-block-type'
 export const DROP_ZONE_ATTR = 'data-onpage-drop-zone'
 /** On each Drop Zone: the block types it accepts, space-separated. */
 export const ALLOWED_ATTR = 'data-onpage-allowed'
+/** On an element that displays a field's value (a Field Marker): the field's Path. */
+export const FIELD_ATTR = 'data-onpage-field'
 
 export function blockMarker(path: string, blockType: string) {
   return { [BLOCK_ATTR]: path, [BLOCK_TYPE_ATTR]: blockType }
@@ -18,6 +20,30 @@ export function blockMarker(path: string, blockType: string) {
 
 export function dropZoneMarker(path: string, allowedBlocks: readonly string[]) {
   return { [ALLOWED_ATTR]: allowedBlocks.join(' '), [DROP_ZONE_ATTR]: path }
+}
+
+export function fieldMarker(path: string) {
+  return { [FIELD_ATTR]: path }
+}
+
+/** The innermost Field Marker containing `target`, if any. */
+export function closestField(target: EventTarget | null): HTMLElement | null {
+  const element =
+    target && typeof (target as Element).closest === 'function'
+      ? (target as Element)
+      : ((target as Node | null)?.parentElement ?? null)
+  return (element?.closest(`[${FIELD_ATTR}]`) as HTMLElement | null) ?? null
+}
+
+/**
+ * The text a Field Marker shows, if it can be edited in place: the element must hold exactly one
+ * text node (what React renders for `<h2 {...field(path)}>{heading}</h2>`), so typing edits that
+ * node and React can still update it after a refresh. Null for empty elements and for elements
+ * with other content (child elements, several text nodes).
+ */
+export function markerText(element: Element): null | string {
+  const nodes = element.childNodes
+  return nodes.length === 1 && nodes[0]!.nodeType === 3 ? (nodes[0]!.nodeValue ?? '') : null
 }
 
 /** The innermost Block containing `target`, if any. */

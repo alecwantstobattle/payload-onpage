@@ -10,6 +10,7 @@ It started as Payload's official [website template](https://github.com/payloadcm
 - `<OnpageBridge />` in the frontend layout, rendered only in draft mode. Payload's stock `LivePreviewListener` is removed from the pages route, so the Canvas refreshes only through the Bridge. `pnpm check:bridge-bundle` (after `pnpm build`) verifies no public page references the Bridge runtime.
 - The page layout renders through `<RenderBlocks>` from `payload-onpage/react` (`src/blocks/RenderBlocks.tsx`), which marks every Block and Drop Zone for the editor with no visual change for visitors.
 - A `Columns` block (`src/blocks/Columns`): up to four columns, each with its own blocks field, to prove selection, inserting and editing work on nested Blocks (`layout.1.columns.0.blocks.2`).
+- Inline Fields: the Call to Action and Content blocks have a plain-text `heading` and `body` (textarea) above their rich text, marked with `field()`, so they can be typed into on the Canvas. The seeded Call to Action uses them. Rich text stays in the Form Column.
 - Localization (English and Spanish). Page `title` and the hero's rich text are localized; in draft mode the page reads the admin's locale from `?locale=`.
 
 ## Resetting the local database

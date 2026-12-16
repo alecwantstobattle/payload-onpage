@@ -9,3 +9,4 @@ export {
   type RenderBlocksProps,
 } from './RenderBlocks'
 export { joinPath } from '../path'
+export { field } from './field'

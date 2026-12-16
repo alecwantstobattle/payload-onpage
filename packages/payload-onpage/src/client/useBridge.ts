@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
+import type { InlineCheck } from '../inline'
 import type { BlockOperation } from '../path'
 
 import { type AdminSession, createAdminSession } from '../protocol'
@@ -18,10 +19,14 @@ export type BridgeConnection = {
 export type BridgeEvents = {
   /** The Bridge connected (again, after the Canvas reloads or navigates). */
   onConnect?: () => void
+  /** The editor clicked a Field Marker on the Canvas; says whether it can be edited in place. */
+  onEdit?: (path: string, text: null | string) => InlineCheck
   /** The editor clicked a "+" button on the Canvas. */
   onInsert?: (zonePath: string, index: number) => void
   /** The editor used the toolbar on the Canvas to move, duplicate or delete a Block. */
   onOperation?: (op: BlockOperation, path: string) => void
+  /** The editor typed into an Inline Field on the Canvas. */
+  onPatch?: (path: string, value: string) => void
   /** The editor selected a Block on the Canvas. */
   onSelect?: (path: null | string) => void
 }
@@ -54,8 +59,13 @@ export function useBridge(
           console.warn(`[payload-onpage] Editor Pane ignored a ${reason} message`, data)
         }
       },
+      onEdit: (path, text) => {
+        const check = eventsRef.current.onEdit?.(path, text)
+        session.editable(path, check ?? { ok: false, reason: 'unsupported' })
+      },
       onInsert: (zonePath, index) => eventsRef.current.onInsert?.(zonePath, index),
       onOperation: (op, path) => eventsRef.current.onOperation?.(op, path),
+      onPatch: (path, value) => eventsRef.current.onPatch?.(path, value),
       onSelect: (path) => eventsRef.current.onSelect?.(path),
       peer: () => iframeRef.current?.contentWindow,
       peerOrigin: new URL(url, window.location.href).origin,

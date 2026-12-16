@@ -4,13 +4,14 @@
  * type is validated at runtime, because anything can post to a window.
  */
 
+import { INLINE_REFUSALS, type InlineRefusal } from '../inline'
 import { BLOCK_OPERATIONS, type BlockOperation, isPath } from '../path'
 
 export const PROTOCOL = 'payload-onpage'
 export const PROTOCOL_VERSION = 1
 
 /** What each side can do. Messages for a capability are sent only if the peer advertised it. */
-export type Capability = 'insert' | 'operation' | 'refresh' | 'select'
+export type Capability = 'inline' | 'insert' | 'operation' | 'refresh' | 'select'
 
 type Envelope = { protocol: typeof PROTOCOL; version: number }
 
@@ -42,8 +43,31 @@ export type PlaceholderMessage = Envelope & {
 /** Bridge → admin: the editor asked to move, duplicate or delete the Block at `path`. */
 export type OperationMessage = Envelope & { op: BlockOperation; path: string; type: 'operation' }
 
-export type BridgeToAdmin = HelloMessage | InsertMessage | OperationMessage | SelectMessage
-export type AdminToBridge = PlaceholderMessage | RefreshMessage | SelectMessage | WelcomeMessage
+/**
+ * Bridge → admin: the editor clicked the Field Marker for `path`, which shows `text` (null if the
+ * element doesn't hold a single text node). Answered with `editable`.
+ */
+export type EditMessage = Envelope & { path: string; text: null | string; type: 'edit' }
+/**
+ * Admin → Bridge: whether the Field Marker for `path` can be edited in place. If not, the admin
+ * has focused the field in the Form Column instead.
+ */
+export type EditableMessage = Envelope & {
+  /** With `ok`: a textarea, so line breaks are allowed. */
+  multiline?: boolean
+  ok: boolean
+  path: string
+  /** Without `ok`: why not. */
+  reason?: InlineRefusal
+  type: 'editable'
+}
+/** Bridge → admin: the editor typed into the Inline Field at `path`; its value is now `value`. */
+export type PatchMessage = Envelope & { path: string; type: 'patch'; value: string }
+
+export type BridgeToAdmin =
+  EditMessage | HelloMessage | InsertMessage | OperationMessage | PatchMessage | SelectMessage
+export type AdminToBridge =
+  EditableMessage | PlaceholderMessage | RefreshMessage | SelectMessage | WelcomeMessage
 export type Message = AdminToBridge | BridgeToAdmin
 export type MessageType = Message['type']
 
@@ -52,12 +76,15 @@ export const BRIDGE_TO_ADMIN = [
   'insert',
   'operation',
   'select',
+  'edit',
+  'patch',
 ] as const satisfies readonly BridgeToAdmin['type'][]
 export const ADMIN_TO_BRIDGE = [
   'welcome',
   'refresh',
   'select',
   'placeholder',
+  'editable',
 ] as const satisfies readonly AdminToBridge['type'][]
 
 type Payload<M extends Message> = Omit<M, keyof Envelope | 'type'>
@@ -93,10 +120,19 @@ const MAX_INDEX = 10_000
 const isRowIndex = (value: unknown) =>
   typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= MAX_INDEX
 const isLabel = (value: unknown) => typeof value === 'string' && value.length <= 200
+const MAX_TEXT = 100_000
+const isText = (value: unknown) => typeof value === 'string' && value.length <= MAX_TEXT
 
 const payloadValidators: Record<MessageType, (data: Record<string, unknown>) => boolean> = {
+  edit: (data) => isPath(data.path) && (data.text === null || isText(data.text)),
+  editable: (data) =>
+    isPath(data.path) &&
+    (data.ok === true
+      ? typeof data.multiline === 'boolean'
+      : data.ok === false && (INLINE_REFUSALS as readonly unknown[]).includes(data.reason)),
   hello: (data) => isCapabilityList(data.capabilities),
   insert: (data) => isPath(data.path) && isRowIndex(data.index),
+  patch: (data) => isPath(data.path) && isText(data.value),
   operation: (data) =>
     isPath(data.path) && (BLOCK_OPERATIONS as readonly unknown[]).includes(data.op),
   placeholder: (data) => isPath(data.path) && isRowIndex(data.index) && isLabel(data.label),

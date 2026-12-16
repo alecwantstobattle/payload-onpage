@@ -6,6 +6,7 @@ import {
   blocksFieldAt,
   blocksFieldPaths,
   type ConfigBlock,
+  fieldAt,
   type ConfigField,
   type FormRows,
   labelText,
@@ -190,6 +191,10 @@ describe('tabsToReveal', () => {
     expect(tabsToReveal(pages, 'missing.0')).toEqual([])
     expect(tabsToReveal(pages, 'title')).toEqual([])
   })
+
+  it('switches to the tab holding a field outside any Block', () => {
+    expect(tabsToReveal(pages, 'hero')).toEqual([{ path: '_index-1', tabIndex: 0 }])
+  })
 })
 
 describe('blocksFieldAt', () => {
@@ -259,6 +264,69 @@ describe('blocksFieldAt', () => {
     expect(blocksFieldAt(pages, 'layout.1.columns', rows)).toBeNull()
     expect(blocksFieldAt(pages, 'layout.0.columns.0.blocks', rows)).toBeNull()
     expect(blocksFieldAt(pages, 'nope', rows)).toBeNull()
+  })
+})
+
+describe('fieldAt', () => {
+  const content: ConfigBlock = {
+    fields: [
+      {
+        name: 'columns',
+        type: 'array',
+        fields: [
+          { name: 'heading', type: 'text' },
+          { name: 'body', type: 'textarea' },
+        ],
+      },
+    ],
+    slug: 'content',
+  }
+  const cta: ConfigBlock = { fields: [{ name: 'heading', type: 'text' }], slug: 'cta' }
+  const columns: ConfigBlock = {
+    fields: [
+      {
+        name: 'columns',
+        type: 'array',
+        fields: [{ name: 'blocks', type: 'blocks', blocks: [content, cta] }],
+      },
+    ],
+    slug: 'columns',
+  }
+  const pages: ConfigField[] = [
+    { name: 'title', type: 'text' },
+    {
+      type: 'tabs',
+      tabs: [
+        { fields: [{ name: 'hero', type: 'group', fields: [{ name: 'type', type: 'select' }] }] },
+        { fields: [{ name: 'layout', type: 'blocks', blocks: [content, cta, columns] }] },
+      ],
+    },
+  ]
+  const rows: FormRows = {
+    layout: {
+      rows: [
+        { blockType: 'cta', id: 'a' },
+        { blockType: 'columns', id: 'b' },
+      ],
+    },
+    'layout.1.columns.0.blocks': { rows: [{ blockType: 'content', id: 'c' }] },
+  }
+
+  it('finds fields at the top level, in groups and in Blocks', () => {
+    expect(fieldAt(pages, 'title', rows)?.type).toBe('text')
+    expect(fieldAt(pages, 'hero.type', rows)?.type).toBe('select')
+    expect(fieldAt(pages, 'layout.0.heading', rows)?.type).toBe('text')
+  })
+
+  it('finds fields in a nested Block’s array rows', () => {
+    const field = fieldAt(pages, 'layout.1.columns.0.blocks.0.columns.2.body', rows)
+    expect(field).toMatchObject({ name: 'body', type: 'textarea' })
+  })
+
+  it('is null for unknown Paths and fields of another block type', () => {
+    expect(fieldAt(pages, 'layout.0.body', rows)).toBeNull()
+    expect(fieldAt(pages, 'layout.5.heading', rows)).toBeNull()
+    expect(fieldAt(pages, 'nope', rows)).toBeNull()
   })
 })
 

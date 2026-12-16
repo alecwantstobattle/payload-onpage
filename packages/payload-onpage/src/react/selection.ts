@@ -3,7 +3,9 @@ import {
   BLOCK_TYPE_ATTR,
   blocksOf,
   closestBlock,
+  closestField,
   DROP_ZONE_ATTR,
+  FIELD_ATTR,
   dropZones,
   findBlock,
   findDropZone,
@@ -69,6 +71,8 @@ export function createSelectionController({
   canInsert = () => true,
   canOperate = () => true,
   doc,
+  editingField = () => null,
+  onFieldClick,
   onInsert,
   onOperate,
   onSelect,
@@ -78,6 +82,10 @@ export function createSelectionController({
   /** Whether the toolbar can be used right now (the admin supports operations). */
   canOperate?: () => boolean
   doc: Document
+  /** The Inline Field being typed into, outlined while it is. */
+  editingField?: () => HTMLElement | null
+  /** The editor clicked a Field Marker (after its Block, if any, was selected). */
+  onFieldClick?: (element: HTMLElement, point: { x: number; y: number }) => void
   /** The editor clicked a "+" button. Without this, no "+" buttons are shown. */
   onInsert?: (zonePath: string, index: number) => void
   /**
@@ -93,6 +101,7 @@ export function createSelectionController({
   const changes: PendingChange[] = []
   let selectedPath: null | string = null
   let hoverPath: null | string = null
+  let hoverField: HTMLElement | null = null
   let frame: null | number = null
   let heldScroll: { until: number; x: number; y: number } | null = null
 
@@ -227,6 +236,14 @@ export function createSelectionController({
       'hover',
       hoverPath === selectedPath || isBusy(hoverPath) ? null : target(hoverPath),
     )
+    const editing = editingField()
+    overlay.draw('editing', editing ? fieldTarget(editing) : null)
+    overlay.draw(
+      'field',
+      hoverField && hoverField !== editing && hoverField.isConnected
+        ? fieldTarget(hoverField)
+        : null,
+    )
     overlay.drawInserts(insertButtons())
     overlay.drawToolbar(toolbar())
     overlay.drawRemovals(changes.flatMap((c) => (c.removing ? [c.removing] : [])))
@@ -244,26 +261,46 @@ export function createSelectionController({
     }
   }
 
+  const fieldTarget = (element: HTMLElement) => ({
+    element,
+    label: '',
+    path: element.getAttribute(FIELD_ATTR) ?? '',
+  })
+
+  /** The Field Marker around `target` that belongs to `block` (or to no Block), if any. */
+  const fieldAt = (target: EventTarget | null, block: HTMLElement | null) => {
+    const marker = closestField(target)
+    return marker && (block ? block.contains(marker) : !closestBlock(marker)) ? marker : null
+  }
+
   const pathOf = (element: HTMLElement | null) => {
     const path = element?.getAttribute(BLOCK_ATTR)
     return isPath(path) ? path : null
   }
 
   const onClick = (event: MouseEvent) => {
-    const path = pathOf(closestBlock(event.target))
-    if (!path) {
+    const block = closestBlock(event.target)
+    const path = pathOf(block)
+    const marker = onFieldClick ? fieldAt(event.target, block) : null
+    // Clicks inside the field being typed into just move the caret.
+    if ((!path && !marker) || (marker && marker === editingField())) {
       return
     }
     // Editing, not browsing: links and buttons inside Blocks don't fire.
     event.preventDefault()
     // Until the refresh lands, a busy zone's Paths are stale: picking one could select the wrong
-    // Block in the Form Column.
-    if (isBusy(path)) {
+    // Block in the Form Column, or edit the wrong field.
+    if (isBusy(path) || isBusy(marker?.getAttribute(FIELD_ATTR) ?? null)) {
       return
     }
-    selectedPath = path
-    schedule()
-    onSelect(path)
+    if (path) {
+      selectedPath = path
+      schedule()
+      onSelect(path)
+    }
+    if (marker) {
+      onFieldClick?.(marker, { x: event.clientX, y: event.clientY })
+    }
   }
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === 'Escape' && selectedPath) {
@@ -277,14 +314,19 @@ export function createSelectionController({
     if (event.target === overlay.host) {
       return
     }
-    const path = pathOf(closestBlock(event.target))
-    if (path !== hoverPath) {
+    const block = closestBlock(event.target)
+    const path = pathOf(block)
+    const marker = onFieldClick ? fieldAt(event.target, block) : null
+    const field = marker && !isBusy(marker.getAttribute(FIELD_ATTR)) ? marker : null
+    if (path !== hoverPath || field !== hoverField) {
       hoverPath = path
+      hoverField = field
       schedule()
     }
   }
   const onPointerLeave = () => {
     hoverPath = null
+    hoverField = null
     schedule()
   }
   // The editor scrolling the Canvas themselves releases the held scroll position.
