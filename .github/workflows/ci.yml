@@ -62,6 +62,8 @@ jobs:
       - run: pnpm --filter demo exec playwright install --with-deps chromium
       - run: pnpm --filter demo test:int
       - run: pnpm --filter demo test:e2e
+      # The public demo sandbox: its own dev server with DEMO_MODE=true on port 3001.
+      - run: pnpm --filter demo test:e2e:demo
       # Dev mode preloads dynamic chunks, so "public pages ship no Bridge runtime" is checked on a
       # production build.
       - name: Production build and Bridge bundle check

@@ -3,6 +3,8 @@ import { seed } from '@/endpoints/seed'
 import config from '@payload-config'
 import { headers } from 'next/headers'
 
+import { isDemoUser } from '@/demo/settings'
+
 export const maxDuration = 60 // This function can run for a maximum of 60 seconds
 
 export async function POST(): Promise<Response> {
@@ -12,7 +14,8 @@ export async function POST(): Promise<Response> {
   // Authenticate by passing request headers
   const { user } = await payload.auth({ headers: requestHeaders })
 
-  if (!user) {
+  // In the sandbox every visitor is the demo user; seeding there is the nightly reset's job.
+  if (!user || isDemoUser(user)) {
     return new Response('Action forbidden.', { status: 403 })
   }
 

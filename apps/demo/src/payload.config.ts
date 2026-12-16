@@ -9,14 +9,20 @@ import { Media } from './collections/Media'
 import { Pages } from './collections/Pages'
 import { Posts } from './collections/Posts'
 import { Users } from './collections/Users'
+import { demoSandbox } from './demo/sandbox'
+import { isDemoMode, isDemoUser, rateLimitSettings } from './demo/settings'
 import { Footer } from './Footer/config'
 import { Header } from './Header/config'
 import { plugins } from './plugins'
 import { defaultLexical } from '@/fields/defaultLexical'
 import { getServerSideURL } from './utilities/getURL'
+import { migrations } from './migrations'
 
 const filename = fileURLToPath(import.meta.url)
 const dirname = path.dirname(filename)
+
+// The public demo sandbox (see DEPLOY.md). Off for local development, CI and the e2e suite.
+const demoMode = isDemoMode()
 
 export default buildConfig({
   admin: {
@@ -61,6 +67,9 @@ export default buildConfig({
     pool: {
       connectionString: process.env.DATABASE_URL || '',
     },
+    // The deployed sandbox runs its committed migrations on start. Local development pushes the
+    // schema instead, as before.
+    ...(demoMode ? { prodMigrations: migrations } : {}),
   }),
   collections: [Pages, Posts, Media, Categories, Users],
   // Two locales so the Canvas can be checked against the admin's locale switcher.
@@ -74,7 +83,7 @@ export default buildConfig({
   },
   cors: [getServerSideURL()].filter(Boolean),
   globals: [Header, Footer],
-  plugins,
+  plugins: demoMode ? [...plugins, demoSandbox({ rateLimit: rateLimitSettings() })] : plugins,
   secret: process.env.PAYLOAD_SECRET,
   sharp,
   typescript: {
@@ -83,8 +92,9 @@ export default buildConfig({
   jobs: {
     access: {
       run: ({ req }: { req: PayloadRequest }): boolean => {
-        // Allow logged in users to execute this endpoint (default)
-        if (req.user) return true
+        // Allow logged in users to execute this endpoint (default), except the sandbox's
+        // shared demo user, which every visitor is signed in as.
+        if (req.user) return !isDemoUser(req.user)
 
         const secret = process.env.CRON_SECRET
         if (!secret) return false
