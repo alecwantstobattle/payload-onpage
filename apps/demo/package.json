@@ -32,7 +32,6 @@
     "@payloadcms/plugin-search": "3.96.0",
     "@payloadcms/plugin-seo": "3.96.0",
     "@payloadcms/richtext-lexical": "3.96.0",
-    "@payloadcms/storage-vercel-blob": "3.96.0",
     "@payloadcms/ui": "3.96.0",
     "@radix-ui/react-checkbox": "^1.0.4",
     "@radix-ui/react-label": "^2.0.2",

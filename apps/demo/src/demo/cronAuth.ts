@@ -1,8 +1,8 @@
 import { timingSafeEqual } from 'crypto'
 
 /**
- * Whether a request carries `Authorization: Bearer <secret>`, as Vercel Cron sends when the
- * project has a `CRON_SECRET`. With no secret configured, nothing is authorized.
+ * Whether a request carries `Authorization: Bearer <secret>`, as the nightly cron service sends
+ * (see `railway-cron/`). With no secret configured, nothing is authorized.
  */
 export function isAuthorizedCronRequest(headers: Headers, secret: string | undefined): boolean {
   if (!secret) return false

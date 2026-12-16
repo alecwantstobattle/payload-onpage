@@ -65,10 +65,11 @@ export function createRateLimiter({
 }
 
 /**
- * The client's address, as the hosting proxy reports it. Vercel sets `x-forwarded-for` itself, so
- * a client can't spoof it there. Requests with no address share one bucket.
+ * The client's address, as the hosting proxy reports it. Railway's edge sets `x-real-ip` to the
+ * client's address; a client can put anything in `x-forwarded-for`, so that is only a fallback
+ * for other hosts. Requests with no address share one bucket.
  */
 export function clientAddress(headers: Headers): string {
-  const forwarded = headers.get('x-forwarded-for')?.split(',')[0]?.trim()
-  return forwarded || headers.get('x-real-ip')?.trim() || 'unknown'
+  const realIp = headers.get('x-real-ip')?.trim()
+  return realIp || headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown'
 }

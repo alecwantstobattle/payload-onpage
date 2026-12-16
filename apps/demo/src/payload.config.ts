@@ -10,7 +10,7 @@ import { Pages } from './collections/Pages'
 import { Posts } from './collections/Posts'
 import { Users } from './collections/Users'
 import { demoSandbox } from './demo/sandbox'
-import { isDemoMode, isDemoUser, rateLimitSettings } from './demo/settings'
+import { databaseUrl, isDemoMode, isDemoUser, rateLimitSettings } from './demo/settings'
 import { Footer } from './Footer/config'
 import { Header } from './Header/config'
 import { plugins } from './plugins'
@@ -65,7 +65,7 @@ export default buildConfig({
   editor: defaultLexical,
   db: postgresAdapter({
     pool: {
-      connectionString: process.env.DATABASE_URL || '',
+      connectionString: databaseUrl(),
     },
     // The deployed sandbox runs its committed migrations on start. Local development pushes the
     // schema instead, as before.
@@ -100,7 +100,7 @@ export default buildConfig({
         if (!secret) return false
 
         // If there is no logged in user, then check
-        // for the Vercel Cron secret to be present as an
+        // for the cron secret to be present as an
         // Authorization header:
         const authHeader = req.headers.get('authorization')
         return authHeader === `Bearer ${secret}`

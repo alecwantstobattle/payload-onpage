@@ -9,7 +9,7 @@ declare global {
       DEMO_MODE?: string
       DEMO_RATE_LIMIT_WRITES?: string
       DEMO_RATE_LIMIT_WINDOW_SECONDS?: string
-      BLOB_READ_WRITE_TOKEN?: string
+      DATABASE_BUILD_URL?: string
     }
   }
 }

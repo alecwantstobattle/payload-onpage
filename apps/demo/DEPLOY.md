@@ -1,68 +1,98 @@
 # Deploying the public demo sandbox
 
-The demo runs as a public sandbox on Vercel, with Neon Postgres for the database and Vercel Blob for media. Visitors land in the admin already signed in as a shared `demo` user, edit pages on the Canvas, and everything resets to the seed content every night.
+The demo runs as a public sandbox on Railway: one service for the app, Railway's Postgres, a volume for media, and a small cron service that resets everything to the seed content every night. Visitors land in the admin already signed in as a shared `demo` user and edit pages on the Canvas.
 
 All of this is behind `DEMO_MODE=true`. Without it (local development, CI, the e2e suite) the demo behaves exactly as before.
 
 ## Human-only steps
 
-Code and config are in the repo. Creating accounts and setting secrets is up to you:
+Code is in the repo. Creating the project and setting secrets is up to you:
 
-- [ ] Create a Neon project and copy its **pooled** connection string.
-- [ ] Create a Vercel project from this repository with **Root Directory** set to `apps/demo`.
-- [ ] Create a Vercel Blob store and connect it to the project. This adds `BLOB_READ_WRITE_TOKEN`.
-- [ ] Set the environment variables listed below for the Production environment.
-- [ ] Deploy.
-- [ ] Seed the database once by calling the reset route ([First deploy](#first-deploy)).
+- [ ] Create a Railway project with a **Postgres** database, and turn on its public networking ([Postgres](#postgres)).
+- [ ] Add the app service from this repository, with the build and start commands below ([App service](#app-service)).
+- [ ] Generate a public domain for the app service.
+- [ ] Attach a volume to the app service at `/app/apps/demo/public/media` ([Media volume](#media-volume)).
+- [ ] Set the app's variables listed below, then deploy.
+- [ ] Add the cron service ([Nightly reset](#cron-service)).
+- [ ] Seed the database once ([First deploy](#first-deploy)).
 - [ ] Open `https://<your-domain>/admin` in a private window and check you land on the dashboard as the demo user.
 - [ ] Add the public URL to the root README.
 
-## Environment variables
+## App variables
 
-| Variable                         | Required | Value                                                                                                                                   |
-| -------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `DEMO_MODE`                      | yes      | `true`. Turns on everything in this document.                                                                                           |
-| `DATABASE_URL`                   | yes      | Neon's pooled connection string (host contains `-pooler`), with `sslmode=require`.                                                      |
-| `PAYLOAD_SECRET`                 | yes      | A long random string, e.g. from `openssl rand -hex 32`. Signs login tokens.                                                             |
-| `CRON_SECRET`                    | yes      | A long random string. Vercel Cron sends it to the nightly reset; you use it to seed the first time.                                     |
-| `PREVIEW_SECRET`                 | yes      | A long random string. Checked by the draft preview route.                                                                               |
-| `BLOB_READ_WRITE_TOKEN`          | yes      | Added for you when you connect the Blob store. Without it, media would go to the read-only function filesystem.                         |
-| `NEXT_PUBLIC_SERVER_URL`         | no       | The public URL, no trailing slash (e.g. `https://payload-onpage-demo.vercel.app`). Defaults to Vercel's production URL when left unset. |
-| `DEMO_RATE_LIMIT_WRITES`         | no       | Writes allowed per client address per window. Default `300`.                                                                            |
-| `DEMO_RATE_LIMIT_WINDOW_SECONDS` | no       | Length of the rate-limit window. Default `60`.                                                                                          |
+Set these on the app service. `${{...}}` are Railway reference variables: type them as shown and Railway fills in the values.
+
+| Variable                         | Required | Value                                                                                                                                                                  |
+| -------------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DEMO_MODE`                      | yes      | `true`. Turns on everything in this document.                                                                                                                          |
+| `DATABASE_URL`                   | yes      | `${{Postgres.DATABASE_URL}}`, the private connection string the running app uses.                                                                                      |
+| `DATABASE_BUILD_URL`             | yes      | `${{Postgres.DATABASE_PUBLIC_URL}}`. `next build` queries the database, and Railway's private network isn't reachable during builds, so the build uses the public URL. |
+| `PAYLOAD_SECRET`                 | yes      | A long random string, e.g. from `openssl rand -hex 32`. Signs login tokens.                                                                                            |
+| `CRON_SECRET`                    | yes      | A long random string. The cron service sends it to the nightly reset; you use it to seed the first time.                                                               |
+| `PREVIEW_SECRET`                 | yes      | A long random string. Checked by the draft preview route.                                                                                                              |
+| `NEXT_PUBLIC_SERVER_URL`         | yes      | `https://${{RAILWAY_PUBLIC_DOMAIN}}`, or your custom domain, with no trailing slash. It's built into the client, so redeploy after changing it.                        |
+| `RAILPACK_NODE_VERSION`          | yes      | `24`. Pins Node to a version the repo supports.                                                                                                                        |
+| `DEMO_RATE_LIMIT_WRITES`         | no       | Writes allowed per client address per window. Default `300`.                                                                                                           |
+| `DEMO_RATE_LIMIT_WINDOW_SECONDS` | no       | Length of the rate-limit window. Default `60`.                                                                                                                         |
 
 ## Setup
 
-### Neon
+### Postgres
 
-1. Create a project (any region close to your Vercel functions; Vercel's default is Washington, D.C., `iad1`, so pick a US East region).
-2. On the project dashboard, open **Connect**, turn on **Connection pooling**, and copy the connection string. Use it as `DATABASE_URL`.
+1. **New Project → Deploy PostgreSQL** (or **Create → Database → PostgreSQL** in an existing project). The examples here assume the service keeps its default name, `Postgres`.
+2. In the Postgres service's **Settings → Networking**, turn on public networking (a TCP proxy). This adds `DATABASE_PUBLIC_URL`, which only the build uses. Railway bills egress through the proxy, but a build makes a handful of queries.
 
-You don't create tables yourself: the committed migrations in `src/migrations` run when the app starts with `DEMO_MODE=true` in production.
+You don't create tables yourself: the committed migrations in `src/migrations` run when the app connects in production with `DEMO_MODE=true`, the first time during the build.
 
-### Vercel
+### App service
 
-1. **Add New → Project**, import the repository.
-2. Set **Root Directory** to `apps/demo`. Vercel detects the pnpm workspace and installs from the repository root.
-3. Leave the build command alone: `vercel.json` sets it to build the `payload-onpage` package first, then the demo.
-4. Add the environment variables above before the first deploy. The build connects to the database to pre-render pages, so `DATABASE_URL` must be set for builds too.
+1. **Create → GitHub Repo**, and pick this repository. Leave **Root Directory** at the repository root: the app is a pnpm workspace, and Railpack installs it from the root.
+2. In **Settings**:
+   - **Custom Build Command**: `pnpm --filter payload-onpage build && pnpm --filter demo build`
+   - **Custom Start Command**: `pnpm --filter demo start`
+   - **Networking → Generate Domain**, so `RAILWAY_PUBLIC_DOMAIN` exists before the first build.
+   - Optional **Watch Paths**, so only relevant pushes redeploy: `/apps/demo/**`, `/packages/**`, `/pnpm-lock.yaml`.
+   - Keep one replica. The volume requires it, and the rate limiter counts in memory.
+3. Add the [app variables](#app-variables), then deploy.
 
-### Vercel Blob
+`next start` listens on the `PORT` Railway provides.
 
-1. In the project, **Storage → Create Database → Blob**, and connect it to the project.
-2. Check that `BLOB_READ_WRITE_TOKEN` now appears under **Settings → Environment Variables**.
+### Media volume
 
-Media is uploaded only by the seed. Visitors can't upload, so the store holds the seed images and their resized copies, a few megabytes.
+Media is uploaded only by the seed. Visitors can't upload, so the media folder holds the seed images and their resized copies, a few megabytes. Payload writes them to `apps/demo/public/media`. A container's filesystem is wiped on every deploy, so keep that folder on a volume: right-click the app service, **Attach Volume**, and mount it at `/app/apps/demo/public/media`.
+
+Railpack builds the app into `/app`. If a deploy log or `railway ssh` shows the repository somewhere else, mount the volume at `<that root>/apps/demo/public/media` instead.
+
+Without the volume, the sandbox still works, but images break after each deploy until the next nightly reset.
+
+<a id="cron-service"></a>
+
+### Nightly reset (cron service)
+
+Railway runs cron jobs as services that start, do their work and exit. `railway-cron/` is a dependency-free Node script that calls the app's reset route once.
+
+1. **Create → GitHub Repo**, the same repository again. Rename the service, e.g. `demo-reset`.
+2. In **Settings**:
+   - **Root Directory**: `/apps/demo/railway-cron`
+   - **Cron Schedule**: `0 4 * * *` (04:00 UTC every day)
+   - **Restart Policy**: Never, so a failed run waits for the next night instead of retrying in a loop.
+   - **Watch Paths**: `/apps/demo/railway-cron/**`
+3. **Variables**, assuming the app service is named `demo` (use its real name):
+   - `DEMO_URL` = `https://${{demo.RAILWAY_PUBLIC_DOMAIN}}`
+   - `CRON_SECRET` = `${{demo.CRON_SECRET}}`
+   - `RAILPACK_NODE_VERSION` = `24`
+
+Each run logs the route's answer, e.g. `GET /next/demo-reset -> 200 {"success":true}`, and exits non-zero on anything else.
 
 ## First deploy
 
-The first deploy runs the migrations and creates the `demo` user, but the database has no content. Seed it by calling the reset route once:
+The first deploy runs the migrations and creates the `demo` user, but the database has no content. Seed it by running the cron service once (Railway's CLI has `railway cron run`), or call the route yourself:
 
 ```bash
 curl -H "Authorization: Bearer $CRON_SECRET" https://<your-domain>/next/demo-reset
 ```
 
-It answers `{"success":true}` after a few seconds. You can also open **Settings → Cron Jobs** in Vercel and press **Run** next to `/next/demo-reset`.
+It answers `{"success":true}` after a few seconds.
 
 There's no admin account in production, and none is needed. If you want one, call `POST /api/users/login` with an account you created through a script; the login page itself always signs you in as the demo user.
 
@@ -84,21 +114,17 @@ Every collection not on that short list, including ones a plugin adds later, is 
 
 ### Nightly reset
 
-`vercel.json` schedules a Vercel Cron job at 04:00 UTC every day that calls `GET /next/demo-reset`. Vercel sends `Authorization: Bearer <CRON_SECRET>`; the route refuses anything else with a 401, and doesn't exist at all without `DEMO_MODE`.
+The cron service calls `GET /next/demo-reset` at 04:00 UTC every day with `Authorization: Bearer <CRON_SECRET>`. The route refuses anything else with a 401, and doesn't exist at all without `DEMO_MODE`.
 
-The reset deletes all media through Payload (so the files leave Blob too), clears edit locks, and runs the same seed as the dashboard's seed button: pages, posts, media, categories, the contact form and the header and footer. User accounts are kept, and the demo user is recreated if it went missing. The Hobby plan allows one cron run a day, which is all this needs.
+The reset deletes all media through Payload (so the files leave the volume too), clears edit locks, and runs the same seed as the dashboard's seed button: pages, posts, media, categories, the contact form and the header and footer. User accounts are kept, and the demo user is recreated if it went missing.
 
 ### Rate limiting
 
 Every create, update, delete, autosave, login and password-reset request counts against a per-address limit, 300 per minute by default. Over the limit, Payload answers `429 Too Many Requests` and the admin shows the error. Reads aren't limited, and server-side work (the seed, the reset) isn't counted.
 
-The count is held in memory in each server instance. It needs no extra service and is enough to stop one client hammering the sandbox, but each Vercel instance counts on its own, so it isn't a hard global limit. For a stricter limit, add a rate-limit rule in Vercel's Firewall as well.
+The count is held in memory in the app's single instance, so it needs no extra service. Clients are told apart by the `X-Real-IP` header Railway's edge sets; a client-supplied `X-Forwarded-For` is only a fallback for hosts that don't set it. The count starts over when the app restarts.
 
 The default is high because the pages collection autosaves every 100 ms while someone types.
-
-### Media storage
-
-`@payloadcms/storage-vercel-blob` stores media in Blob whenever `BLOB_READ_WRITE_TOKEN` is set; without it, files go to `public/media` as before. Its database fields are always added, so the schema (and the migrations) are the same in both cases.
 
 ## Changing the schema
 
