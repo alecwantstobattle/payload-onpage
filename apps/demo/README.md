@@ -15,7 +15,7 @@ It started as Payload's official [website template](https://github.com/payloadcm
 
 ## The public demo sandbox
 
-With `DEMO_MODE=true` the demo becomes a public sandbox: visitors are signed in as a shared `demo` user who can edit page drafts and nothing else, uploads are off, writes are rate limited, and a nightly job resets the content. Media goes to Vercel Blob when `BLOB_READ_WRITE_TOKEN` is set. See [DEPLOY.md](./DEPLOY.md) for the deployment steps, every environment variable, and how the reset and rate limit work. The code lives in `src/demo`.
+With `DEMO_MODE=true` the demo becomes a public sandbox: visitors are signed in as a shared `demo` user who can edit page drafts and nothing else, uploads are off, writes are rate limited, and a nightly job resets the content. It deploys to Railway. See [DEPLOY.md](./DEPLOY.md) for the deployment steps, every environment variable, and how the reset and rate limit work. The code lives in `src/demo`.
 
 ## Resetting the local database
 

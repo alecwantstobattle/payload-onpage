@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { isAuthorizedCronRequest } from '@/demo/cronAuth'
 import { clientAddress, createRateLimiter } from '@/demo/rateLimit'
-import { isDemoMode, rateLimitSettings } from '@/demo/settings'
+import { databaseUrl, isDemoMode, rateLimitSettings } from '@/demo/settings'
 
 describe('createRateLimiter', () => {
   it('allows up to the limit in a window, then refuses with the time left', () => {
@@ -36,18 +36,40 @@ describe('createRateLimiter', () => {
 })
 
 describe('clientAddress', () => {
-  it('uses the first x-forwarded-for address', () => {
-    const headers = new Headers({ 'x-forwarded-for': '203.0.113.7, 10.0.0.1' })
+  it("uses the proxy's x-real-ip over a client-supplied x-forwarded-for", () => {
+    const headers = new Headers({
+      'x-forwarded-for': '192.0.2.99, 10.0.0.1',
+      'x-real-ip': '203.0.113.7',
+    })
     expect(clientAddress(headers)).toBe('203.0.113.7')
   })
 
-  it('falls back to x-real-ip, then to one shared bucket', () => {
-    expect(clientAddress(new Headers({ 'x-real-ip': '198.51.100.2' }))).toBe('198.51.100.2')
+  it('falls back to the first x-forwarded-for address, then to one shared bucket', () => {
+    const headers = new Headers({ 'x-forwarded-for': '198.51.100.2, 10.0.0.1' })
+    expect(clientAddress(headers)).toBe('198.51.100.2')
     expect(clientAddress(new Headers())).toBe('unknown')
   })
 })
 
 describe('demo settings', () => {
+  it('uses DATABASE_BUILD_URL only while next build runs', () => {
+    const env = {
+      DATABASE_URL: 'postgresql://private.internal/db',
+      DATABASE_BUILD_URL: 'postgresql://public.example/db',
+    } as unknown as NodeJS.ProcessEnv
+
+    expect(databaseUrl(env)).toBe('postgresql://private.internal/db')
+    expect(databaseUrl({ ...env, NEXT_PHASE: 'phase-production-build' })).toBe(
+      'postgresql://public.example/db',
+    )
+    expect(
+      databaseUrl({
+        DATABASE_URL: 'postgresql://private.internal/db',
+        NEXT_PHASE: 'phase-production-build',
+      } as unknown as NodeJS.ProcessEnv),
+    ).toBe('postgresql://private.internal/db')
+  })
+
   it('is off unless DEMO_MODE is exactly "true"', () => {
     expect(isDemoMode({} as NodeJS.ProcessEnv)).toBe(false)
     expect(isDemoMode({ DEMO_MODE: '1' } as unknown as NodeJS.ProcessEnv)).toBe(false)

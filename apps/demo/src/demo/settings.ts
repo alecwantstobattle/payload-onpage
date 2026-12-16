@@ -15,6 +15,14 @@ export const isDemoUser = (user: unknown): boolean =>
   'email' in user &&
   (user as { email?: unknown }).email === DEMO_USER_EMAIL
 
+/**
+ * The database connection string. `next build` queries the database (static params), and on
+ * Railway the private `DATABASE_URL` isn't reachable during builds, so the build can use a public
+ * `DATABASE_BUILD_URL` instead. Everything else, and every build without one, uses `DATABASE_URL`.
+ */
+export const databaseUrl = (env: NodeJS.ProcessEnv = process.env): string =>
+  (env.NEXT_PHASE === 'phase-production-build' && env.DATABASE_BUILD_URL) || env.DATABASE_URL || ''
+
 export interface RateLimitSettings {
   /** Writes allowed per client address in each window. */
   limit: number

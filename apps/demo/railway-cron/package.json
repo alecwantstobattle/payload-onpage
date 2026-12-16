@@ -1,0 +1,12 @@
+{
+  "name": "payload-onpage-demo-reset-cron",
+  "private": true,
+  "description": "Railway cron service that resets the public demo sandbox. See ../DEPLOY.md.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node reset.mjs"
+  }
+}

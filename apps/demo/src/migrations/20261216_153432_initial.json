@@ -4742,19 +4742,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "prefix": {
-          "name": "prefix",
-          "type": "varchar",
-          "primaryKey": false,
-          "notNull": false,
-          "default": "''"
-        },
-        "_objectkey": {
-          "name": "_objectkey",
-          "type": "varchar",
-          "primaryKey": false,
-          "notNull": false
-        },
         "folder_id": {
           "name": "folder_id",
           "type": "integer",
@@ -11092,6 +11079,6 @@
     "tables": {},
     "columns": {}
   },
-  "id": "62d7630d-3865-4043-a938-0243cacaa368",
+  "id": "94ab6165-6fc1-4b1c-842a-e4d23da05c9c",
   "prevId": "00000000-0000-0000-0000-000000000000"
 }

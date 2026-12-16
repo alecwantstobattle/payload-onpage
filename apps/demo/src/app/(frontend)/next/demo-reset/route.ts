@@ -5,11 +5,9 @@ import { isAuthorizedCronRequest } from '@/demo/cronAuth'
 import { resetDemoDatabase } from '@/demo/resetDatabase'
 import { isDemoMode } from '@/demo/settings'
 
-export const maxDuration = 60 // This function can run for a maximum of 60 seconds
-
 /**
- * Resets the demo sandbox to the seed content. Vercel Cron calls it nightly (see `vercel.json`)
- * with `Authorization: Bearer $CRON_SECRET`. It only exists when `DEMO_MODE=true`.
+ * Resets the demo sandbox to the seed content. A Railway cron service calls it nightly (see
+ * `railway-cron/`) with `Authorization: Bearer $CRON_SECRET`. It only exists when `DEMO_MODE=true`.
  */
 export async function GET(request: Request): Promise<Response> {
   if (!isDemoMode()) return new Response('Not found.', { status: 404 })
