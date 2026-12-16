@@ -76,12 +76,14 @@ Inserting a block opens Payload's own block-selection drawer (`BlocksDrawer`, ex
 - A preview route handler enables Next.js `draftMode()` (behind Payload auth or a secret), forwards the admin's current locale, and redirects to the page. Data fetching uses `draft: true` when draft mode is on.
 - The Bridge is inert unless it is running inside the admin iframe **and** draft mode is on. Developers render `<OnpageBridge />` only in draft mode (`{isEnabled && <OnpageBridge />}` in the frontend layout); inside the iframe it lazy-loads the Bridge runtime and all editing UI, so public visitors download none of it (checked against the production build). It accepts messages only from the configured admin origin (default: the page's own origin).
 - `<RenderBlocks>` wraps each block with a Block Marker (`data-onpage-block` = Path, `data-onpage-block-type`) and its container with a Drop Zone Marker (`data-onpage-drop-zone` = blocks field path, `data-onpage-allowed` = allowed block types) — automatically, no developer work. It works as a server component, so nesting can't use React context: each block component receives its `blockPath` and passes it to any nested `<RenderBlocks path={`${blockPath}.columns.${i}.blocks`}>`. Drop Zone Markers ship in v1 even though v1 barely uses them, to avoid a breaking DOM contract later.
-- Developers mark inline-editable text with `<h2 {...field('heading')}>`, which emits a `data-onpage-field` Field Marker. See [ADR-0004](./docs/adr/0004-explicit-field-markers.md).
+- Developers mark inline-editable text with `<h2 {...field(blockPath, 'heading')}>{heading}</h2>`, which emits a `data-onpage-field` Field Marker carrying the field's Path (`field('title')` outside Blocks). The element must contain only the value as a single text node, so typing edits React's own node and a refresh can still update it. A null or undefined segment (a block rendered without a `blockPath`) emits no marker. See [ADR-0004](./docs/adr/0004-explicit-field-markers.md).
 - The Overlay (selection outlines, floating toolbar, "+" insert buttons, placeholders, validation badges) renders **inside the iframe in a shadow DOM**. See [ADR-0005](./docs/adr/0005-overlay-renders-inside-the-canvas.md).
 
 ### Protocol
 
-Admin ↔ Bridge communication is a typed, versioned, runtime-validated `postMessage` message set (discriminated union: `select`, `insert`, `operation`, `placeholder`, `refresh`, `patch`, …).
+Admin ↔ Bridge communication is a typed, versioned, runtime-validated `postMessage` message set (discriminated union: `select`, `insert`, `operation`, `placeholder`, `refresh`, `edit`, `editable`, `patch`, …).
+
+- Inline editing is a round trip: clicking a Field Marker sends `edit` (Path + the element's text), the admin answers `editable` (yes, with whether line breaks are allowed, or no, with a reason), and each keystroke sends `patch` with the field's whole new value. The admin only takes patches for the field it last approved.
 
 - Connection starts with a **handshake that advertises capabilities**, not just a version number.
 - Unknown message types are ignored, so new messages never break old Bridges. A v2 admin that meets a v1 Bridge hides Builder Mode instead of breaking.
@@ -91,7 +93,7 @@ Admin ↔ Bridge communication is a typed, versioned, runtime-validated `postMes
 
 See [ADR-0003](./docs/adr/0003-hybrid-refresh-model.md).
 
-- **Inline text edits** are patched straight into the DOM by the Bridge as the editor types (instant), and written to form state via `dispatchFields`.
+- **Inline text edits** are patched straight into the DOM by the Bridge as the editor types (instant), and written to form state via `dispatchFields` (`UPDATE` + `setModified`, as Payload's own inputs do), so the Form Column follows and autosave runs.
 - **Structural changes and form-column edits** go through autosave → document event → `router.refresh()` in the Canvas (~0.5–1 s).
 - While an inline field has focus, refreshes are held until blur, then applied once.
 - Selection, scroll position and the selected block are tracked by **path**, never DOM node, and re-resolved after every refresh.
@@ -111,7 +113,8 @@ Build order:
 Behaviour:
 
 - **Inline Fields:** `text` and `textarea` only. Rich text (Lexical), uploads and relationships are edited in the form column only.
-- **Marker mismatch:** if a Field Marker's element text does not equal the field value verbatim (e.g. truncated or formatted), the Bridge downgrades it to "click focuses the field in the form column" and logs a dev-mode warning.
+- **Marker mismatch:** if a Field Marker's element text does not equal the field value verbatim (e.g. truncated or formatted), or the element holds more than one text node, the Bridge downgrades it to "click focuses the field in the form column" and logs a dev-mode warning. The same happens for markers on other field types and on read-only fields. Empty values can't be edited in place (there's no text to click) and focus the form column without a warning.
+- **Typing:** plain text only (no formatting, pasted markup or drops). Enter and Escape end a `text` field; in a `textarea`, Enter adds a line break. While typing, the field's row is expanded in the form column so the editor sees the same value.
 - **Validation errors** from form state are shown on the Canvas: the offending block outlined, an error-count badge, the field marker highlighted.
 - **No global undo.** Native Ctrl+Z inside inline text; versions/autosave history for recovery.
 

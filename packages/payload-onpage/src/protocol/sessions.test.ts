@@ -265,3 +265,63 @@ describe('operations', () => {
     expect(onPlaceholder).toHaveBeenCalledWith('layout', 1, 'Content')
   })
 })
+
+describe('inline editing', () => {
+  function connectInline(options: { adminCaps?: string[]; bridgeCaps?: string[] } = {}) {
+    const { admin, canvas } = linkedWindows()
+    const onEdit = vi.fn()
+    const onPatch = vi.fn()
+    const onEditable = vi.fn()
+    const adminSession = createAdminSession({
+      capabilities: options.adminCaps,
+      onEdit,
+      onPatch,
+      peer: () => canvas,
+      peerOrigin: canvas.origin,
+      self: admin,
+    })
+    const bridgeSession = createBridgeSession({
+      capabilities: options.bridgeCaps,
+      onEditable,
+      onRefresh: vi.fn(),
+      peer: () => canvas.parent,
+      peerOrigin: admin.origin,
+      self: canvas,
+    })
+    return { adminSession, bridgeSession, onEdit, onEditable, onPatch }
+  }
+
+  it('asks the admin about a Field Marker and carries the answer back', () => {
+    const { adminSession, bridgeSession, onEdit, onEditable } = connectInline()
+    expect(bridgeSession.edit('layout.0.heading', 'Hello')).toBe(true)
+    expect(onEdit).toHaveBeenCalledWith('layout.0.heading', 'Hello')
+    expect(adminSession.editable('layout.0.heading', { multiline: false, ok: true })).toBe(true)
+    expect(onEditable).toHaveBeenCalledWith('layout.0.heading', { multiline: false, ok: true })
+    adminSession.editable('layout.0.body', { ok: false, reason: 'mismatch' })
+    expect(onEditable).toHaveBeenLastCalledWith('layout.0.body', { ok: false, reason: 'mismatch' })
+  })
+
+  it('carries typed text to the admin', () => {
+    const { bridgeSession, onPatch } = connectInline()
+    expect(bridgeSession.patch('layout.0.heading', 'Hello!')).toBe(true)
+    expect(onPatch).toHaveBeenCalledWith('layout.0.heading', 'Hello!')
+  })
+
+  it('is not used with an admin that did not advertise inline', () => {
+    const { bridgeSession, onEdit, onPatch } = connectInline({
+      adminCaps: ['insert', 'operation', 'refresh', 'select'],
+    })
+    expect(bridgeSession.edit('layout.0.heading', 'Hello')).toBe(false)
+    expect(bridgeSession.patch('layout.0.heading', 'Hello!')).toBe(false)
+    expect(onEdit).not.toHaveBeenCalled()
+    expect(onPatch).not.toHaveBeenCalled()
+  })
+
+  it('does not answer a Bridge that did not advertise inline', () => {
+    const { adminSession, onEditable } = connectInline({
+      bridgeCaps: ['insert', 'operation', 'refresh', 'select'],
+    })
+    expect(adminSession.editable('layout.0.heading', { multiline: false, ok: true })).toBe(false)
+    expect(onEditable).not.toHaveBeenCalled()
+  })
+})

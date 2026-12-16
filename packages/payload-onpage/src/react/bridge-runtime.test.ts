@@ -12,7 +12,7 @@ function setup() {
   document.body.innerHTML = `
     <div data-onpage-drop-zone="layout" data-onpage-allowed="content cta">
       <div data-onpage-block="layout.0" data-onpage-block-type="content"><p id="a">A</p></div>
-      <div data-onpage-block="layout.1" data-onpage-block-type="cta"><p id="b">B</p></div>
+      <div data-onpage-block="layout.1" data-onpage-block-type="cta"><p id="b">B</p><h3 id="h" data-onpage-field="layout.1.heading">Hi</h3></div>
     </div>`
   const { admin, canvas } = linkedWindows('https://site.test')
   const root = document.documentElement
@@ -20,7 +20,7 @@ function setup() {
   const refresh = vi.fn()
   const stop = startBridge({ adminOrigin: admin.origin, refresh, win })
   stopBridge = stop
-  const welcome = (capabilities = ['insert', 'operation', 'refresh', 'select']) =>
+  const welcome = (capabilities = ['inline', 'insert', 'operation', 'refresh', 'select']) =>
     deliver(canvas, createMessage('welcome', { capabilities }), admin.origin, admin)
   return { admin, canvas, refresh, root, stop, welcome }
 }
@@ -36,7 +36,7 @@ describe('startBridge', () => {
   it('says hello to the admin, marks the page and connects on welcome', () => {
     const { admin, root, welcome } = setup()
     expect(admin.sent[0]?.message).toMatchObject({
-      capabilities: ['insert', 'operation', 'refresh', 'select'],
+      capabilities: ['inline', 'insert', 'operation', 'refresh', 'select'],
       type: 'hello',
     })
     expect(root.dataset.onpageBridge).toBe('1')
@@ -130,5 +130,85 @@ describe('startBridge', () => {
     expect(refresh).not.toHaveBeenCalled()
     expect(root.dataset.onpageBridge).toBeUndefined()
     expect(document.querySelector(OVERLAY_TAG)).toBeNull()
+  })
+
+  describe('Inline Fields', () => {
+    function editHeading() {
+      const ctx = setup()
+      ctx.welcome()
+      const heading = document.getElementById('h')!
+      heading.click()
+      const answer = (check: object) =>
+        deliver(
+          ctx.canvas,
+          createMessage('editable', { path: 'layout.1.heading', ...check } as never),
+          ctx.admin.origin,
+          ctx.admin,
+        )
+      return { ...ctx, answer, heading }
+    }
+
+    it('selects the Block and asks the admin about a clicked Field Marker', () => {
+      const { admin } = editHeading()
+      expect(admin.sent.slice(-2).map((s) => s.message)).toMatchObject([
+        { path: 'layout.1', type: 'select' },
+        { path: 'layout.1.heading', text: 'Hi', type: 'edit' },
+      ])
+    })
+
+    it('sends what the editor types once the admin agrees', () => {
+      const { admin, answer, heading } = editHeading()
+      answer({ multiline: false, ok: true })
+      expect(heading.hasAttribute('contenteditable')).toBe(true)
+      heading.firstChild!.nodeValue = 'Hi!'
+      heading.dispatchEvent(new Event('input'))
+      expect(admin.sent.at(-1)?.message).toMatchObject({
+        path: 'layout.1.heading',
+        type: 'patch',
+        value: 'Hi!',
+      })
+    })
+
+    it('holds refreshes while an Inline Field has focus, then refreshes once on blur', () => {
+      const { admin, answer, canvas, heading, refresh } = editHeading()
+      answer({ multiline: false, ok: true })
+      deliver(canvas, createMessage('refresh', {}), admin.origin, admin)
+      deliver(canvas, createMessage('refresh', {}), admin.origin, admin)
+      expect(refresh).not.toHaveBeenCalled()
+      heading.blur()
+      expect(refresh).toHaveBeenCalledOnce()
+      deliver(canvas, createMessage('refresh', {}), admin.origin, admin)
+      expect(refresh).toHaveBeenCalledTimes(2)
+    })
+
+    it('does not refresh on blur if nothing came in while editing', () => {
+      const { answer, heading, refresh } = editHeading()
+      answer({ multiline: false, ok: true })
+      heading.blur()
+      expect(refresh).not.toHaveBeenCalled()
+    })
+
+    it('stays read-only when the admin refuses', () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const { answer, heading } = editHeading()
+      answer({ ok: false, reason: 'mismatch' })
+      expect(heading.hasAttribute('contenteditable')).toBe(false)
+      vi.restoreAllMocks()
+    })
+
+    it('does not ask an admin without the inline capability', () => {
+      const { admin, welcome } = setup()
+      welcome(['insert', 'operation', 'refresh', 'select'])
+      document.getElementById('h')!.click()
+      expect(admin.sent.map((s) => (s.message as { type: string }).type)).not.toContain('edit')
+    })
+
+    it('stops editing when the Bridge stops', () => {
+      const { answer, heading, stop } = editHeading()
+      answer({ multiline: false, ok: true })
+      stop()
+      stopBridge = null
+      expect(heading.hasAttribute('contenteditable')).toBe(false)
+    })
   })
 })

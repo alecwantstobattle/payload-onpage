@@ -3,6 +3,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import { type BridgeConnection, useBridge } from './useBridge'
 import { useBlockOperations } from './useBlockOperations'
+import { useInlineFields } from './useInlineFields'
 import { useInsert } from './useInsert'
 import { useSelection } from './useSelection'
 
@@ -69,6 +70,7 @@ export const EditorPane: React.FC = () => {
     placeholder: (zonePath, index, label) => placeholderRef.current(zonePath, index, label),
     selectAfterChange: selection.selectAfterChange,
   })
+  const inline = useInlineFields({ revealField: selection.revealField })
   const bridge = useBridge(iframeRef, url, {
     // A Bridge that (re)connects — after a reload or locale switch — gets the current Selection.
     onConnect: () => {
@@ -76,8 +78,10 @@ export const EditorPane: React.FC = () => {
         showOnCanvas.current(selection.selectedPath)
       }
     },
+    onEdit: inline.edit,
     onInsert: insert.requestInsert,
     onOperation: operate,
+    onPatch: inline.patch,
     onSelect: selection.fromCanvas,
   })
   const { placeholder, refresh, select } = bridge

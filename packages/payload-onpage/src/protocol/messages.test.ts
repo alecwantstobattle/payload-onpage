@@ -153,3 +153,56 @@ describe('operation', () => {
     expect(parseMessage(message, ADMIN_TO_BRIDGE)).toEqual({ ok: false, reason: 'unknown-type' })
   })
 })
+
+describe('inline editing', () => {
+  const path = 'layout.1.columns.0.blocks.2.heading'
+
+  it('accepts edit, editable and patch messages', () => {
+    for (const text of ['Hello', '', null]) {
+      expect(parseMessage(createMessage('edit', { path, text }), BRIDGE_TO_ADMIN).ok).toBe(true)
+    }
+    expect(
+      parseMessage(createMessage('patch', { path, value: 'Hi\nthere' }), BRIDGE_TO_ADMIN).ok,
+    ).toBe(true)
+    expect(
+      parseMessage(createMessage('editable', { multiline: true, ok: true, path }), ADMIN_TO_BRIDGE)
+        .ok,
+    ).toBe(true)
+    expect(
+      parseMessage(
+        createMessage('editable', { ok: false, path, reason: 'mismatch' }),
+        ADMIN_TO_BRIDGE,
+      ).ok,
+    ).toBe(true)
+  })
+
+  it.each([
+    ['an edit without a path', 'edit', { text: 'Hi' }],
+    ['an edit with a number as text', 'edit', { path, text: 3 }],
+    ['a patch with a selector as the path', 'patch', { path: 'a"]', value: 'Hi' }],
+    ['a patch without a value', 'patch', { path }],
+    ['a patch with a huge value', 'patch', { path, value: 'x'.repeat(100_001) }],
+    ['an approval without multiline', 'editable', { ok: true, path }],
+    ['a refusal with an unknown reason', 'editable', { ok: false, path, reason: 'nope' }],
+    ['an answer without ok', 'editable', { path }],
+  ] as const)('rejects %s', (_, type, payload) => {
+    const direction = type === 'editable' ? ADMIN_TO_BRIDGE : BRIDGE_TO_ADMIN
+    expect(parseMessage(createMessage(type, payload as never), direction)).toEqual({
+      ok: false,
+      reason: 'malformed',
+    })
+  })
+
+  it('flows edit and patch Bridge → admin, editable admin → Bridge', () => {
+    expect(parseMessage(createMessage('patch', { path, value: 'Hi' }), ADMIN_TO_BRIDGE)).toEqual({
+      ok: false,
+      reason: 'unknown-type',
+    })
+    expect(
+      parseMessage(
+        createMessage('editable', { multiline: false, ok: true, path }),
+        BRIDGE_TO_ADMIN,
+      ),
+    ).toEqual({ ok: false, reason: 'unknown-type' })
+  })
+})

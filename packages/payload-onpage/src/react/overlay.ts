@@ -8,7 +8,8 @@ import type { BlockOperation } from '../path'
 
 export const OVERLAY_TAG = 'onpage-overlay'
 
-export type OutlineKind = 'hover' | 'selected'
+/** `field`: a hovered Field Marker. `editing`: the Inline Field being typed into. */
+export type OutlineKind = 'editing' | 'field' | 'hover' | 'selected'
 
 /** A "+" button: adds a Block to the Drop Zone at `zonePath`, at `index`. */
 export type InsertButton = {
@@ -85,7 +86,11 @@ const CSS = `
   font: 500 11px/16px system-ui, -apple-system, 'Segoe UI', sans-serif;
   white-space: nowrap;
 }
-.outline[data-onpage-outline='hover'] .label { display: none; }
+.outline[data-onpage-outline='field'] { outline: 1px dashed #60a5fa; outline-offset: 2px; }
+.outline[data-onpage-outline='editing'] { outline: 2px solid #60a5fa; outline-offset: 2px; }
+.outline[data-onpage-outline='hover'] .label,
+.outline[data-onpage-outline='field'] .label,
+.outline[data-onpage-outline='editing'] .label { display: none; }
 .outline[data-onpage-at-top] .label { transform: none; border-radius: 0 0 3px 0; }
 .insert {
   position: fixed;
@@ -194,7 +199,7 @@ export function createOverlay(
   root.append(style)
 
   const outlines = {} as Record<OutlineKind, { box: HTMLElement; label: HTMLElement }>
-  for (const kind of ['hover', 'selected'] as const) {
+  for (const kind of ['hover', 'selected', 'field', 'editing'] as const) {
     const box = doc.createElement('div')
     box.className = 'outline'
     box.dataset.onpageOutline = kind

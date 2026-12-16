@@ -1,4 +1,5 @@
 import { cn } from '@/utilities/ui'
+import { type BlockRenderProps, field } from 'payload-onpage/react'
 import React from 'react'
 import RichText from '@/components/RichText'
 
@@ -6,8 +7,8 @@ import type { ContentBlock as ContentBlockProps } from '@/payload-types'
 
 import { CMSLink } from '../../components/Link'
 
-export const ContentBlock: React.FC<ContentBlockProps> = (props) => {
-  const { columns } = props
+export const ContentBlock: React.FC<ContentBlockProps & Partial<BlockRenderProps>> = (props) => {
+  const { blockPath, columns } = props
 
   const colsSpanClasses = {
     full: '12',
@@ -22,7 +23,8 @@ export const ContentBlock: React.FC<ContentBlockProps> = (props) => {
         {columns &&
           columns.length > 0 &&
           columns.map((col, index) => {
-            const { enableLink, link, richText, size } = col
+            const { body, enableLink, heading, link, richText, size } = col
+            const columnPath = blockPath && `${blockPath}.columns.${index}`
 
             return (
               <div
@@ -31,6 +33,16 @@ export const ContentBlock: React.FC<ContentBlockProps> = (props) => {
                 })}
                 key={index}
               >
+                {heading && (
+                  <h2 className="text-3xl font-semibold mb-4" {...field(columnPath, 'heading')}>
+                    {heading}
+                  </h2>
+                )}
+                {body && (
+                  <p className="whitespace-pre-wrap mb-4" {...field(columnPath, 'body')}>
+                    {body}
+                  </p>
+                )}
                 {richText && <RichText data={richText} enableGutter={false} />}
 
                 {enableLink && <CMSLink {...link} />}

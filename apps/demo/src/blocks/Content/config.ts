@@ -34,6 +34,16 @@ const columnFields: Field[] = [
     ],
   },
   {
+    name: 'heading',
+    type: 'text',
+    admin: { description: 'Shown above the rich text. Editable on the page.' },
+  },
+  {
+    name: 'body',
+    type: 'textarea',
+    admin: { description: 'Plain text, shown above the rich text. Editable on the page.' },
+  },
+  {
     name: 'richText',
     type: 'richText',
     editor: lexicalEditor({

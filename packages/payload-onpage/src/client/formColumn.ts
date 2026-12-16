@@ -90,6 +90,7 @@ export type ConfigBlock = {
 
 /** The part of a Payload client field config this module reads. */
 export type ConfigField = {
+  admin?: { readOnly?: boolean }
   blockReferences?: (ConfigBlock | string)[]
   blocks?: ConfigBlock[]
   fields?: ConfigField[]
@@ -112,7 +113,8 @@ export type TabSwitch = {
  * down to the outermost blocks field on the Path; tabs inside Blocks aren't followed.
  */
 export function tabsToReveal(fields: ConfigField[], path: string): TabSwitch[] {
-  const target = rowsAlongPath(path)[0]?.fieldPath
+  // Inside a blocks field, its tabs are the ones that matter; otherwise the field's own.
+  const target = rowsAlongPath(path)[0]?.fieldPath ?? path
   return target
     ? (findField(fields, target, { indexPath: '', path: '', schemaPath: '' }) ?? [])
     : []
@@ -208,6 +210,22 @@ export function blocksFieldAt(
     return null
   }
   return { blocks: blocksOfField(found.field, blocksMap), ...found }
+}
+
+/**
+ * The field at `path` (e.g. `layout.1.heading`, `hero.type`), found the same way as
+ * `blocksFieldAt`. Null if there's no field there.
+ */
+export function fieldAt(
+  fields: ConfigField[],
+  path: string,
+  formRows: FormRows,
+  blocksMap: Record<string, ConfigBlock> = {},
+): ConfigField | null {
+  return (
+    resolveField(fields, path, { indexPath: '', path: '', schemaPath: '' }, formRows, blocksMap)
+      ?.field ?? null
+  )
 }
 
 function resolveField(

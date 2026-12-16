@@ -1,4 +1,4 @@
-import type { Block } from 'payload'
+import type { Block, Field } from 'payload'
 
 import {
   FixedToolbarFeature,
@@ -9,10 +9,24 @@ import {
 
 import { linkGroup } from '../../fields/linkGroup'
 
+const inlineFields: Field[] = [
+  {
+    name: 'heading',
+    type: 'text',
+    admin: { description: 'Shown above the rich text. Editable on the page.' },
+  },
+  {
+    name: 'body',
+    type: 'textarea',
+    admin: { description: 'Plain text, shown above the rich text. Editable on the page.' },
+  },
+]
+
 export const CallToAction: Block = {
   slug: 'cta',
   interfaceName: 'CallToActionBlock',
   fields: [
+    ...inlineFields,
     {
       name: 'richText',
       type: 'richText',

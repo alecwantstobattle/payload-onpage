@@ -1,7 +1,7 @@
 import { useConfig, useDocumentInfo, useForm } from '@payloadcms/ui'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-import { blockRow, blockRowDomId } from '../path'
+import { blockRow, blockRowDomId, rowsAlongPath } from '../path'
 import {
   blockPathAt,
   type ConfigField,
@@ -15,6 +15,12 @@ import {
 const SCROLL_TIMEOUT_MS = 3000
 
 type SelectionSync = {
+  /**
+   * Shows the field at `path` in the Form Column, expanding the rows down to it. With `focus`,
+   * also scrolls to its input and focuses it: the fallback when a Field Marker can't be edited
+   * on the Canvas.
+   */
+  revealField: (path: string, options?: { focus?: boolean }) => void
   /** The Bridge reported a click on the Canvas. */
   fromCanvas: (path: null | string) => void
   /**
@@ -55,7 +61,8 @@ export function useSelection({
     setSelectedPath(path)
   }
 
-  const revealInForm = useCallback(
+  /** Switches tabs and expands rows so the Block or field at `path` is mounted. */
+  const expandTo = useCallback(
     (path: string) => {
       const fields = getFields() as Record<
         string,
@@ -75,6 +82,27 @@ export function useSelection({
         dispatchFields({ type: 'SET_ROW_COLLAPSED', path: fieldPath, updatedRows: rows })
         setDocFieldPreferences(fieldPath, { collapsed: collapsedIDs })
       }
+    },
+    [collectionFields, dispatchFields, getFields, setDocFieldPreferences],
+  )
+
+  /**
+   * Expands again if the rows on the way to `path` aren't (all) open any more. While the Edit
+   * view is still loading, nested rows can be missing from form state, or a form-state update
+   * from the server can bring back their saved collapsed state after we expanded them.
+   */
+  const reexpand = useCallback(
+    (path: string) => {
+      if (planReveal(path, getFields() as FormRows).length > 0) {
+        expandTo(path)
+      }
+    },
+    [expandTo, getFields],
+  )
+
+  const revealInForm = useCallback(
+    (path: string) => {
+      expandTo(path)
       const row = blockRow(path)
       if (!row) {
         return
@@ -90,12 +118,45 @@ export function useSelection({
         if (element) {
           element.scrollIntoView({ behavior: 'smooth', block: 'start' })
         } else if (Date.now() < deadline) {
+          reexpand(path)
           requestAnimationFrame(scroll)
         }
       }
       requestAnimationFrame(scroll)
     },
-    [collectionFields, dispatchFields, getFields, setDocFieldPreferences],
+    [expandTo, reexpand],
+  )
+
+  const revealField = useCallback(
+    (path: string, { focus = false }: { focus?: boolean } = {}) => {
+      expandTo(path)
+      if (!focus) {
+        return
+      }
+      // Payload's text-like inputs carry this id; other fields fall back to their Block's row.
+      const inputId = `field-${path.replace(/\./g, '__')}`
+      const along = rowsAlongPath(path).at(-1)
+      const rowId = along ? blockRowDomId(along) : null
+      const owner = selectedRef.current
+      const deadline = Date.now() + SCROLL_TIMEOUT_MS
+      const find = () => {
+        if (selectedRef.current !== owner) {
+          return
+        }
+        const input = document.getElementById(inputId)
+        if (input) {
+          input.scrollIntoView({ behavior: 'smooth', block: 'center' })
+          input.focus({ preventScroll: true })
+        } else if (Date.now() < deadline) {
+          reexpand(path)
+          requestAnimationFrame(find)
+        } else if (rowId) {
+          document.getElementById(rowId)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        }
+      }
+      requestAnimationFrame(find)
+    },
+    [expandTo, reexpand],
   )
 
   const fromCanvas = useCallback(
@@ -154,5 +215,5 @@ export function useSelection({
     }
   }, [getFields, paneRef])
 
-  return { fromCanvas, selectAfterChange, selectedPath }
+  return { fromCanvas, revealField, selectAfterChange, selectedPath }
 }

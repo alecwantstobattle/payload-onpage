@@ -445,6 +445,14 @@ export interface User {
  * via the `definition` "CallToActionBlock".
  */
 export interface CallToActionBlock {
+  /**
+   * Shown above the rich text. Editable on the page.
+   */
+  heading?: string | null;
+  /**
+   * Plain text, shown above the rich text. Editable on the page.
+   */
+  body?: string | null;
   richText?: {
     root: {
       type: string;
@@ -496,6 +504,14 @@ export interface ContentBlock {
   columns?:
     | {
         size?: ('oneThird' | 'half' | 'twoThirds' | 'full') | null;
+        /**
+         * Shown above the rich text. Editable on the page.
+         */
+        heading?: string | null;
+        /**
+         * Plain text, shown above the rich text. Editable on the page.
+         */
+        body?: string | null;
         richText?: {
           root: {
             type: string;
@@ -1117,6 +1133,8 @@ export interface PagesSelect<T extends boolean = true> {
  * via the `definition` "CallToActionBlock_select".
  */
 export interface CallToActionBlockSelect<T extends boolean = true> {
+  heading?: T;
+  body?: T;
   richText?: T;
   links?:
     | T
@@ -1145,6 +1163,8 @@ export interface ContentBlockSelect<T extends boolean = true> {
     | T
     | {
         size?: T;
+        heading?: T;
+        body?: T;
         richText?: T;
         enableLink?: T;
         link?:
