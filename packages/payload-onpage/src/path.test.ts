@@ -4,9 +4,12 @@ import {
   blockPathFromRowDomId,
   blockRow,
   blockRowDomId,
+  canOperate,
   isPath,
   joinPath,
+  pathAfterOperation,
   rowsAlongPath,
+  selectionAfterOperation,
 } from './path'
 
 describe('isPath', () => {
@@ -105,5 +108,73 @@ describe('Form Column row ids', () => {
     expect(blockPathFromRowDomId('scroll-r1-row-0', blocksFields)).toBeNull()
     expect(blockPathFromRowDomId('layout-2-columns-row-0', blocksFields)).toBeNull()
     expect(blockPathFromRowDomId('field-title', blocksFields)).toBeNull()
+  })
+})
+
+describe('block operations', () => {
+  it('can move up except from the top, down except from the bottom, and always duplicate or delete', () => {
+    expect(canOperate('move-up', 0, 3)).toBe(false)
+    expect(canOperate('move-up', 2, 3)).toBe(true)
+    expect(canOperate('move-down', 2, 3)).toBe(false)
+    expect(canOperate('move-down', 0, 3)).toBe(true)
+    expect(canOperate('duplicate', 0, 1)).toBe(true)
+    expect(canOperate('delete', 0, 1)).toBe(true)
+    expect(canOperate('delete', 3, 3)).toBe(false)
+    expect(canOperate('move-down', 0, 1)).toBe(false)
+  })
+
+  it.each([
+    // [path, op, on, after]
+    ['layout.2', 'move-up', 'layout.2', 'layout.1'],
+    ['layout.1', 'move-up', 'layout.2', 'layout.2'],
+    ['layout.0', 'move-up', 'layout.2', 'layout.0'],
+    ['layout.3', 'move-up', 'layout.2', 'layout.3'],
+    ['layout.2', 'move-down', 'layout.2', 'layout.3'],
+    ['layout.3', 'move-down', 'layout.2', 'layout.2'],
+    ['layout.1', 'move-down', 'layout.2', 'layout.1'],
+    ['layout.2', 'duplicate', 'layout.2', 'layout.2'],
+    ['layout.3', 'duplicate', 'layout.2', 'layout.4'],
+    ['layout.1', 'duplicate', 'layout.2', 'layout.1'],
+    ['layout.2', 'delete', 'layout.2', null],
+    ['layout.3', 'delete', 'layout.2', 'layout.2'],
+    ['layout.1', 'delete', 'layout.2', 'layout.1'],
+  ] as const)('%s after %s on %s → %s', (path, op, on, after) => {
+    expect(pathAfterOperation(path, op, on)).toBe(after)
+  })
+
+  it('carries nested Paths along with the Block that contains them', () => {
+    expect(pathAfterOperation('layout.2.columns.0.blocks.1', 'move-up', 'layout.2')).toBe(
+      'layout.1.columns.0.blocks.1',
+    )
+    expect(pathAfterOperation('layout.3.columns.0.blocks.1', 'delete', 'layout.2')).toBe(
+      'layout.2.columns.0.blocks.1',
+    )
+    expect(pathAfterOperation('layout.2.columns.0.blocks.1', 'delete', 'layout.2')).toBeNull()
+    expect(pathAfterOperation('layout.4.columns.0', 'duplicate', 'layout.2')).toBe(
+      'layout.5.columns.0',
+    )
+  })
+
+  it('only touches the operated field, not other fields or deeper levels', () => {
+    const nested = 'layout.1.columns.0.blocks.1'
+    expect(pathAfterOperation('layout.2', 'delete', nested)).toBe('layout.2')
+    expect(pathAfterOperation('layout.1.columns.1.blocks.2', 'delete', nested)).toBe(
+      'layout.1.columns.1.blocks.2',
+    )
+    expect(pathAfterOperation('layout.1.columns.0.blocks.2', 'delete', nested)).toBe(
+      'layout.1.columns.0.blocks.1',
+    )
+    expect(pathAfterOperation('layoutExtra.3', 'delete', 'layout.2')).toBe('layoutExtra.3')
+  })
+
+  it('selects the moved Block, the copy, or nothing after a delete', () => {
+    expect(selectionAfterOperation('move-up', 'layout.1.columns.0.blocks.1')).toBe(
+      'layout.1.columns.0.blocks.0',
+    )
+    expect(selectionAfterOperation('move-down', 'layout.0')).toBe('layout.1')
+    expect(selectionAfterOperation('duplicate', 'layout.1.columns.0.blocks.1')).toBe(
+      'layout.1.columns.0.blocks.2',
+    )
+    expect(selectionAfterOperation('delete', 'layout.0')).toBeNull()
   })
 })

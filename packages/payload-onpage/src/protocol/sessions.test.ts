@@ -218,3 +218,50 @@ describe('inserting', () => {
     expect(oldBridge.onPlaceholder).not.toHaveBeenCalled()
   })
 })
+
+describe('operations', () => {
+  function connectOperating(options: { adminCaps?: string[]; bridgeCaps?: string[] } = {}) {
+    const { admin, canvas } = linkedWindows()
+    const onOperation = vi.fn()
+    const onPlaceholder = vi.fn()
+    const adminSession = createAdminSession({
+      capabilities: options.adminCaps,
+      onOperation,
+      peer: () => canvas,
+      peerOrigin: canvas.origin,
+      self: admin,
+    })
+    const bridgeSession = createBridgeSession({
+      capabilities: options.bridgeCaps,
+      onPlaceholder,
+      onRefresh: vi.fn(),
+      peer: () => canvas.parent,
+      peerOrigin: admin.origin,
+      self: canvas,
+    })
+    return { adminSession, bridgeSession, onOperation, onPlaceholder }
+  }
+
+  it('carries an operation to the admin', () => {
+    const { bridgeSession, onOperation } = connectOperating()
+    expect(bridgeSession.operate('move-up', 'layout.1.columns.0.blocks.1')).toBe(true)
+    expect(onOperation).toHaveBeenCalledWith('move-up', 'layout.1.columns.0.blocks.1')
+  })
+
+  it('is not used with an admin that did not advertise operation', () => {
+    const { bridgeSession, onOperation } = connectOperating({
+      adminCaps: ['insert', 'refresh', 'select'],
+    })
+    expect(bridgeSession.operate('delete', 'layout.0')).toBe(false)
+    expect(onOperation).not.toHaveBeenCalled()
+  })
+
+  it('shows duplicate Placeholders on a Bridge that can operate but not insert', () => {
+    const { adminSession, onPlaceholder } = connectOperating({
+      adminCaps: ['operation', 'refresh', 'select'],
+      bridgeCaps: ['operation', 'refresh', 'select'],
+    })
+    expect(adminSession.placeholder('layout', 1, 'Content')).toBe(true)
+    expect(onPlaceholder).toHaveBeenCalledWith('layout', 1, 'Content')
+  })
+})

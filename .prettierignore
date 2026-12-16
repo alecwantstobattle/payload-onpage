@@ -7,3 +7,5 @@ apps/demo/src/app/(payload)/admin/importMap.js
 apps/demo/public
 .changeset/*.md
 apps/demo/next-env.d.ts
+test-results
+playwright-report

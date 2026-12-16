@@ -4,13 +4,13 @@
  * type is validated at runtime, because anything can post to a window.
  */
 
-import { isPath } from '../path'
+import { BLOCK_OPERATIONS, type BlockOperation, isPath } from '../path'
 
 export const PROTOCOL = 'payload-onpage'
 export const PROTOCOL_VERSION = 1
 
 /** What each side can do. Messages for a capability are sent only if the peer advertised it. */
-export type Capability = 'insert' | 'refresh' | 'select'
+export type Capability = 'insert' | 'operation' | 'refresh' | 'select'
 
 type Envelope = { protocol: typeof PROTOCOL; version: number }
 
@@ -39,7 +39,10 @@ export type PlaceholderMessage = Envelope & {
   type: 'placeholder'
 }
 
-export type BridgeToAdmin = HelloMessage | InsertMessage | SelectMessage
+/** Bridge → admin: the editor asked to move, duplicate or delete the Block at `path`. */
+export type OperationMessage = Envelope & { op: BlockOperation; path: string; type: 'operation' }
+
+export type BridgeToAdmin = HelloMessage | InsertMessage | OperationMessage | SelectMessage
 export type AdminToBridge = PlaceholderMessage | RefreshMessage | SelectMessage | WelcomeMessage
 export type Message = AdminToBridge | BridgeToAdmin
 export type MessageType = Message['type']
@@ -47,6 +50,7 @@ export type MessageType = Message['type']
 export const BRIDGE_TO_ADMIN = [
   'hello',
   'insert',
+  'operation',
   'select',
 ] as const satisfies readonly BridgeToAdmin['type'][]
 export const ADMIN_TO_BRIDGE = [
@@ -93,6 +97,8 @@ const isLabel = (value: unknown) => typeof value === 'string' && value.length <=
 const payloadValidators: Record<MessageType, (data: Record<string, unknown>) => boolean> = {
   hello: (data) => isCapabilityList(data.capabilities),
   insert: (data) => isPath(data.path) && isRowIndex(data.index),
+  operation: (data) =>
+    isPath(data.path) && (BLOCK_OPERATIONS as readonly unknown[]).includes(data.op),
   placeholder: (data) => isPath(data.path) && isRowIndex(data.index) && isLabel(data.label),
   refresh: () => true,
   select: (data) => (data.path === null || isPath(data.path)) && isOptionalBoolean(data.reveal),

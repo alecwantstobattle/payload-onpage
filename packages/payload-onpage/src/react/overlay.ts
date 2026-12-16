@@ -4,6 +4,8 @@
  * site. Only its buttons take pointer events; everything else lets clicks through to the page.
  */
 
+import type { BlockOperation } from '../path'
+
 export const OVERLAY_TAG = 'onpage-overlay'
 
 export type OutlineKind = 'hover' | 'selected'
@@ -19,12 +21,19 @@ export type InsertButton = {
   zonePath: string
 }
 
+/** The toolbar on the selected Block. `disabled` lists the operations that can't apply. */
+export type Toolbar = { disabled: BlockOperation[]; element: Element; path: string }
+
 export type Overlay = {
   destroy(): void
   /** Draws (or hides, for null) one outline around `element`. */
   draw(kind: OutlineKind, target: { element: Element; label: string; path: string } | null): void
   /** Shows exactly these "+" buttons. */
   drawInserts(buttons: InsertButton[]): void
+  /** Dims exactly these Blocks: deleted, waiting for the refresh to take them away. */
+  drawRemovals(elements: Element[]): void
+  /** Shows (or hides, for null) the toolbar on the selected Block. */
+  drawToolbar(toolbar: null | Toolbar): void
   /** The Overlay's host element, the target of page events that land on its buttons. */
   readonly host: HTMLElement
   readonly root: ShadowRoot
@@ -104,11 +113,77 @@ const CSS = `
 .insert[hidden] { display: none; }
 .insert:hover, .insert:focus-visible { background: #1d4ed8; outline: 2px solid #93c5fd; }
 .insert[data-kind='empty'] { transform: translate(-50%, 0); padding: 0 10px; font-size: 12px; }
+.toolbar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  display: flex;
+  gap: 1px;
+  padding: 2px;
+  border-radius: 6px 6px 0 0;
+  background: #2563eb;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
+  pointer-events: auto;
+  transform: translate(-100%, -100%);
+}
+.toolbar[hidden] { display: none; }
+.toolbar[data-onpage-at-top] { transform: translate(-100%, 0); border-radius: 0 0 0 6px; }
+.toolbar button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #fff;
+  cursor: pointer;
+}
+.toolbar button:hover:not(:disabled), .toolbar button:focus-visible { background: #1d4ed8; }
+.toolbar button:focus-visible { outline: 2px solid #93c5fd; outline-offset: -2px; }
+.toolbar button:disabled { opacity: 0.4; cursor: default; }
+.toolbar button[data-onpage-operation='delete']:hover:not(:disabled) { background: #dc2626; }
+.toolbar svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.removal {
+  position: fixed;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  pointer-events: none;
+  outline: 2px dashed #dc2626;
+  outline-offset: -2px;
+  background: rgb(255 255 255 / 0.6);
+}
+.removal[hidden] { display: none; }
 `
+
+const OPERATIONS: { icon: string; label: string; op: BlockOperation }[] = [
+  { icon: '<path d="M8 13V3M3.5 7.5 8 3l4.5 4.5"/>', label: 'Move up', op: 'move-up' },
+  { icon: '<path d="M8 3v10M3.5 8.5 8 13l4.5-4.5"/>', label: 'Move down', op: 'move-down' },
+  {
+    icon: '<rect x="2.5" y="2.5" width="8" height="8" rx="1.5"/><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/>',
+    label: 'Duplicate',
+    op: 'duplicate',
+  },
+  {
+    icon: '<path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 8.5h5.6l.7-8.5"/>',
+    label: 'Delete',
+    op: 'delete',
+  },
+]
 
 export function createOverlay(
   doc: Document,
-  { onInsert }: { onInsert?: (zonePath: string, index: number) => void } = {},
+  {
+    onInsert,
+    onOperate,
+  }: {
+    onInsert?: (zonePath: string, index: number) => void
+    onOperate?: (op: BlockOperation, path: string) => void
+  } = {},
 ): Overlay {
   const host = doc.createElement(OVERLAY_TAG)
   host.setAttribute('style', HOST_STYLE)
@@ -132,14 +207,41 @@ export function createOverlay(
     outlines[kind] = { box, label }
   }
 
-  // "+" buttons are pooled and reused frame to frame.
+  const toolbar = doc.createElement('div')
+  toolbar.className = 'toolbar'
+  toolbar.dataset.onpageToolbar = ''
+  toolbar.hidden = true
+  toolbar.setAttribute('role', 'toolbar')
+  toolbar.setAttribute('aria-label', 'Block actions')
+  for (const { icon, label, op } of OPERATIONS) {
+    const button = doc.createElement('button')
+    button.type = 'button'
+    button.dataset.onpageOperation = op
+    button.setAttribute('aria-label', label)
+    button.title = label
+    button.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true">${icon}</svg>`
+    toolbar.append(button)
+  }
+  root.append(toolbar)
+
+  // "+" buttons and removal boxes are pooled and reused frame to frame.
   const inserts: HTMLButtonElement[] = []
+  const removals: HTMLElement[] = []
   root.addEventListener('click', (event) => {
-    const button = (event.target as Element | null)?.closest?.('[data-onpage-insert]')
-    if (button instanceof HTMLElement) {
+    const target = event.target as Element | null
+    const insert = target?.closest?.('[data-onpage-insert]')
+    const operation = target?.closest?.('[data-onpage-operation]')
+    if (insert instanceof HTMLElement) {
       event.preventDefault()
       event.stopPropagation()
-      onInsert?.(button.dataset.zone ?? '', Number(button.dataset.index))
+      onInsert?.(insert.dataset.zone ?? '', Number(insert.dataset.index))
+    } else if (operation instanceof HTMLButtonElement) {
+      event.preventDefault()
+      event.stopPropagation()
+      const path = toolbar.dataset.onpagePath
+      if (!operation.disabled && path) {
+        onOperate?.(operation.dataset.onpageOperation as BlockOperation, path)
+      }
     }
   })
 
@@ -174,6 +276,39 @@ export function createOverlay(
         button.style.top = `${spec.y}px`
       })
     },
+    drawRemovals: (elements) => {
+      while (removals.length < elements.length) {
+        const box = doc.createElement('div')
+        box.className = 'removal'
+        box.dataset.onpageRemoval = ''
+        box.setAttribute('aria-hidden', 'true')
+        root.append(box)
+        removals.push(box)
+      }
+      removals.forEach((box, i) => {
+        const element = elements[i]
+        box.hidden = !element
+        if (element) {
+          place(box, element.getBoundingClientRect())
+        }
+      })
+    },
+    drawToolbar: (spec) => {
+      if (!spec) {
+        toolbar.hidden = true
+        delete toolbar.dataset.onpagePath
+        return
+      }
+      const rect = spec.element.getBoundingClientRect()
+      toolbar.hidden = false
+      toolbar.dataset.onpagePath = spec.path
+      toolbar.style.left = `${rect.right}px`
+      toolbar.style.top = `${rect.top}px`
+      toolbar.toggleAttribute('data-onpage-at-top', rect.top < 30)
+      for (const button of toolbar.querySelectorAll<HTMLButtonElement>('button')) {
+        button.disabled = spec.disabled.includes(button.dataset.onpageOperation as BlockOperation)
+      }
+    },
     host,
     draw: (kind, target) => {
       const { box, label } = outlines[kind]
@@ -185,12 +320,16 @@ export function createOverlay(
       const rect = target.element.getBoundingClientRect()
       box.hidden = false
       box.dataset.onpagePath = target.path
-      box.style.transform = `translate(${rect.left}px, ${rect.top}px)`
-      box.style.width = `${rect.width}px`
-      box.style.height = `${rect.height}px`
+      place(box, rect)
       box.toggleAttribute('data-onpage-at-top', rect.top < 20)
       label.textContent = target.label
     },
     root,
   }
+}
+
+function place(box: HTMLElement, rect: DOMRect) {
+  box.style.transform = `translate(${rect.left}px, ${rect.top}px)`
+  box.style.width = `${rect.width}px`
+  box.style.height = `${rect.height}px`
 }

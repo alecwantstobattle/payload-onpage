@@ -20,7 +20,7 @@ function setup() {
   const refresh = vi.fn()
   const stop = startBridge({ adminOrigin: admin.origin, refresh, win })
   stopBridge = stop
-  const welcome = (capabilities = ['insert', 'refresh', 'select']) =>
+  const welcome = (capabilities = ['insert', 'operation', 'refresh', 'select']) =>
     deliver(canvas, createMessage('welcome', { capabilities }), admin.origin, admin)
   return { admin, canvas, refresh, root, stop, welcome }
 }
@@ -36,7 +36,7 @@ describe('startBridge', () => {
   it('says hello to the admin, marks the page and connects on welcome', () => {
     const { admin, root, welcome } = setup()
     expect(admin.sent[0]?.message).toMatchObject({
-      capabilities: ['insert', 'refresh', 'select'],
+      capabilities: ['insert', 'operation', 'refresh', 'select'],
       type: 'hello',
     })
     expect(root.dataset.onpageBridge).toBe('1')

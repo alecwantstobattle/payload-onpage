@@ -1,34 +1,19 @@
 import type { ClientBlock, Labels } from 'payload'
 
-import {
-  BlocksDrawer,
-  useConfig,
-  useDocumentInfo,
-  useDrawerSlug,
-  useForm,
-  useModal,
-  useTranslation,
-} from '@payloadcms/ui'
+import { BlocksDrawer, useDrawerSlug, useForm, useModal } from '@payloadcms/ui'
 import React, { useCallback, useEffect, useState } from 'react'
 
 import { joinPath } from '../path'
-import {
-  type BlocksFieldInfo,
-  blocksFieldAt,
-  type ConfigBlock,
-  type ConfigField,
-  type FormRow,
-  type FormRows,
-  labelText,
-} from './formColumn'
+import type { BlocksFieldInfo, FormRows } from './formColumn'
+import { useBlocksField } from './useBlocksField'
 
 type InsertTarget = BlocksFieldInfo & { index: number; zonePath: string }
 
 /**
  * Inserting Blocks from the Canvas: a "+" click opens Payload's own block drawer offering the
  * block types that blocks field allows, and the chosen type is added through the form's
- * `addFieldRow`, so autosave and versions run as usual. `onInserted` gets the new Block's Path and
- * its type's label, for the Placeholder and the Selection.
+ * `addFieldRow`, so autosave and versions run as usual. `onInserted` gets the new Block's Path,
+ * its type's label and its row id, for the Placeholder and the Selection.
  */
 export function useInsert({
   onInserted,
@@ -37,36 +22,29 @@ export function useInsert({
     index: number
     label: string
     path: string
-    /** The new row as it now sits in the form state. */
-    row: FormRow
+    rowId: string
     zonePath: string
   }) => void
 }): { drawer: React.ReactNode; requestInsert: (zonePath: string, index: number) => void } {
   const { addFieldRow, getFields } = useForm()
-  const { config, getEntityConfig } = useConfig()
-  const { collectionSlug } = useDocumentInfo()
-  const { i18n } = useTranslation()
+  const { blockLabel, resolve } = useBlocksField()
   const { openModal } = useModal()
   const drawerSlug = useDrawerSlug('onpage-insert')
   const [target, setTarget] = useState<InsertTarget | null>(null)
 
-  const blocksMap = (config.blocksMap ?? {}) as unknown as Record<string, ConfigBlock>
-
   const requestInsert = useCallback(
     (zonePath: string, index: number) => {
-      const fields = (collectionSlug && getEntityConfig({ collectionSlug })?.fields) || []
-      const formRows = getFields() as FormRows
-      const info = blocksFieldAt(fields as ConfigField[], zonePath, formRows, blocksMap)
+      const info = resolve(zonePath)
       if (!info) {
         if (process.env.NODE_ENV !== 'production') {
           console.warn(`[payload-onpage] No blocks field at "${zonePath}"; can't insert there.`)
         }
         return
       }
-      const rowCount = formRows[zonePath]?.rows?.length ?? 0
+      const rowCount = (getFields() as FormRows)[zonePath]?.rows?.length ?? 0
       setTarget({ ...info, index: Math.min(index, rowCount), zonePath })
     },
-    [blocksMap, collectionSlug, getEntityConfig, getFields],
+    [getFields, resolve],
   )
 
   // Open the drawer once it has rendered with the new target.
@@ -81,7 +59,7 @@ export function useInsert({
       if (!target || !blockType) {
         return
       }
-      // Choose the row's id so the new row can be expanded in the same tick it is added.
+      // Choose the row's id, so the Selection can tell when the row is in the form state.
       const id = newRowID()
       addFieldRow({
         blockType,
@@ -90,16 +68,15 @@ export function useInsert({
         schemaPath: target.schemaPath,
         subFieldState: { id: { initialValue: id, valid: true, value: id } },
       })
-      const block = target.blocks.find((b) => b.slug === blockType)
       onInserted({
         index: rowIndex,
-        label: labelText(block?.labels?.singular, i18n.language, blockType),
+        label: blockLabel(target.zonePath, blockType),
         path: joinPath(target.zonePath, rowIndex),
-        row: { blockType, id, isLoading: true },
+        rowId: id,
         zonePath: target.zonePath,
       })
     },
-    [addFieldRow, i18n.language, onInserted, target],
+    [addFieldRow, blockLabel, onInserted, target],
   )
 
   const drawer = (

@@ -18,11 +18,11 @@ type SelectionSync = {
   /** The Bridge reported a click on the Canvas. */
   fromCanvas: (path: null | string) => void
   /**
-   * Selects a Block that was just added as `row`, in the same tick as `addFieldRow`: the new row is
-   * expanded (and its siblings collapsed) in the very state Payload next sends to the server, so
-   * the server's rebuild keeps it open even where the field sets `initCollapsed`.
+   * Selects the Block at `path` after the form was restructured (insert, move, duplicate), on
+   * both sides: the Canvas at once, the Form Column once `ready` says the blocks field's rows
+   * reflect the change, so the reveal never acts on the old rows. Null clears the Selection.
    */
-  selectInserted: (path: string, row: FormRow) => void
+  selectAfterChange: (path: null | string, ready?: (rows: FormRow[]) => boolean) => void
   selectedPath: null | string
 }
 
@@ -56,11 +56,11 @@ export function useSelection({
   }
 
   const revealInForm = useCallback(
-    (path: string, rowsOverride?: FormRows) => {
-      const fields: Record<string, ({ activeTab?: unknown } & FormRows[string]) | undefined> = {
-        ...(getFields() as FormRows),
-        ...rowsOverride,
-      }
+    (path: string) => {
+      const fields = getFields() as Record<
+        string,
+        ({ activeTab?: unknown } & FormRows[string]) | undefined
+      >
       // Payload mounts only the active tab; switch to the one holding the Block.
       for (const { path: tabsPath, tabIndex } of tabsToReveal(
         collectionFields as ConfigField[],
@@ -108,20 +108,27 @@ export function useSelection({
     [revealInForm],
   )
 
-  const selectInserted = useCallback(
-    (path: string, inserted: FormRow) => {
+  const selectAfterChange = useCallback(
+    (path: null | string, ready: (rows: FormRow[]) => boolean = () => true) => {
       update(path)
       showRef.current(path, { reveal: true })
-      const row = blockRow(path)
-      if (!row) {
+      const row = path ? blockRow(path) : null
+      if (!path || !row) {
         return
       }
-      // The form state may not include the new row yet; plan against the rows it will have.
-      const current = (getFields() as FormRows)[row.fieldPath]?.rows ?? []
-      const rows = current.some((r) => r.id === inserted.id)
-        ? current
-        : [...current.slice(0, row.index), inserted, ...current.slice(row.index)]
-      revealInForm(path, { [row.fieldPath]: { rows } })
+      const deadline = Date.now() + SCROLL_TIMEOUT_MS
+      const revealWhenReady = () => {
+        if (selectedRef.current !== path) {
+          return
+        }
+        const rows = (getFields() as FormRows)[row.fieldPath]?.rows ?? []
+        if (ready(rows)) {
+          revealInForm(path)
+        } else if (Date.now() < deadline) {
+          requestAnimationFrame(revealWhenReady)
+        }
+      }
+      requestAnimationFrame(revealWhenReady)
     },
     [getFields, revealInForm],
   )
@@ -147,5 +154,5 @@ export function useSelection({
     }
   }, [getFields, paneRef])
 
-  return { fromCanvas, selectInserted, selectedPath }
+  return { fromCanvas, selectAfterChange, selectedPath }
 }

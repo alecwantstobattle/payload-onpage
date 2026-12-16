@@ -8,8 +8,16 @@ import {
   findBlock,
   findDropZone,
 } from '../markers'
-import { blockRow, isPath, joinPath } from '../path'
-import { createOverlay, type InsertButton, type Overlay } from './overlay'
+import {
+  BLOCK_OPERATIONS,
+  type BlockOperation,
+  blockRow,
+  canOperate as canApply,
+  isPath,
+  joinPath,
+  selectionAfterOperation,
+} from '../path'
+import { createOverlay, type InsertButton, type Overlay, type Toolbar } from './overlay'
 import { insertPlaceholder } from './placeholder'
 
 export type SelectionController = {
@@ -31,10 +39,26 @@ export type SelectionController = {
 
 /** How long after a refresh the scroll position is held if the page jumps on its own. */
 const SCROLL_HOLD_MS = 2000
-/** How long a Placeholder waits for its Block before giving up (e.g. the autosave failed). */
-const PLACEHOLDER_TIMEOUT_MS = 15_000
+/** How long a pending change waits for the refresh before giving up (e.g. the autosave failed). */
+const PENDING_TIMEOUT_MS = 15_000
 
-type PendingInsert = { blocksBefore: number; element: HTMLElement; until: number; zone: Element }
+/**
+ * A change the admin made to a Drop Zone that the Canvas hasn't rendered yet. Until it settles,
+ * the zone is busy: its Blocks' Paths are stale, so they can't be picked, hovered or operated on.
+ */
+type PendingChange = {
+  /** Removes anything the change added to the page. */
+  cleanup?: () => void
+  /** Shown for `path` until the refresh: a Placeholder, or a moved Block at its old position. */
+  element?: HTMLElement
+  label?: string
+  path?: string
+  /** A deleted Block, dimmed until the refresh takes it away. */
+  removing?: HTMLElement
+  settled: () => boolean
+  until: number
+  zonePath: string
+}
 
 /**
  * Tracks the Selection and hover inside the Canvas and draws them with the Overlay. Everything is
@@ -43,49 +67,121 @@ type PendingInsert = { blocksBefore: number; element: HTMLElement; until: number
  */
 export function createSelectionController({
   canInsert = () => true,
+  canOperate = () => true,
   doc,
   onInsert,
+  onOperate,
   onSelect,
 }: {
   /** Whether "+" buttons can be used right now (the admin supports inserting). */
   canInsert?: () => boolean
+  /** Whether the toolbar can be used right now (the admin supports operations). */
+  canOperate?: () => boolean
   doc: Document
   /** The editor clicked a "+" button. Without this, no "+" buttons are shown. */
   onInsert?: (zonePath: string, index: number) => void
+  /**
+   * The editor clicked a toolbar button. Without this, no toolbar is shown. Return false if the
+   * request couldn't be sent.
+   */
+  onOperate?: (op: BlockOperation, path: string) => boolean | void
   /** The editor picked a Block on the Canvas (or cleared the Selection with Escape). */
   onSelect: (path: null | string) => void
 }): SelectionController {
   const view = doc.defaultView
-  const overlay = createOverlay(doc, { onInsert })
-  /** Placeholders by the Path the new Block will have. */
-  const pending = new Map<string, PendingInsert>()
+  const overlay = createOverlay(doc, { onInsert, onOperate: (op, path) => operate(op, path) })
+  const changes: PendingChange[] = []
   let selectedPath: null | string = null
   let hoverPath: null | string = null
   let frame: null | number = null
   let heldScroll: { until: number; x: number; y: number } | null = null
 
+  /** Whether `path` is (or is inside) a Drop Zone with a change the Canvas hasn't rendered yet. */
+  const isBusy = (path: null | string) =>
+    Boolean(path) && changes.some((c) => path === c.zonePath || path!.startsWith(`${c.zonePath}.`))
+
   const target = (path: null | string) => {
     if (!path) {
       return null
     }
-    // A Block that was just added is shown by its Placeholder until it renders.
-    const placeholder = pending.get(path)?.element
-    if (placeholder) {
-      return { element: placeholder, label: placeholder.dataset.onpageLabel ?? '', path }
+    // A Block that was just added or moved is shown where it is now, until the refresh.
+    const change = changes.find((c) => c.path === path && c.element)
+    if (change?.element) {
+      const label = change.label ?? change.element.getAttribute(BLOCK_TYPE_ATTR) ?? ''
+      return { element: change.element, label, path }
     }
     const element = findBlock(doc, path)
     return element ? { element, label: element.getAttribute(BLOCK_TYPE_ATTR) ?? '', path } : null
   }
 
-  /** Removes Placeholders whose Block has rendered (or that waited too long). */
-  const settlePlaceholders = () => {
-    for (const [path, insert] of pending) {
-      const rendered = insert.zone.isConnected && blocksOf(insert.zone).length > insert.blocksBefore
-      if (rendered || !insert.zone.isConnected || Date.now() > insert.until) {
-        insert.element.remove()
-        pending.delete(path)
+  const track = (change: PendingChange) => {
+    changes.push(change)
+    setTimeout(schedule, PENDING_TIMEOUT_MS + 50)
+    schedule()
+  }
+
+  /** Drops changes the page has rendered (or that waited too long). */
+  const settle = () => {
+    for (const change of [...changes]) {
+      if (change.settled() || Date.now() > change.until) {
+        change.cleanup?.()
+        changes.splice(changes.indexOf(change), 1)
       }
     }
+  }
+
+  /** The Block at `path` with its Drop Zone and position, if it's on the page and not busy. */
+  const locate = (path: null | string) => {
+    const row = path ? blockRow(path) : null
+    const element = path && row && !isBusy(path) ? findBlock(doc, path) : null
+    const zone = row && element ? findDropZone(doc, row.fieldPath) : null
+    return row && element && zone
+      ? { count: blocksOf(zone).length, element, index: row.index, path: path!, row, zone }
+      : null
+  }
+
+  const operate = (op: BlockOperation, path: string) => {
+    const block = locate(path)
+    if (!block || !canApply(op, block.index, block.count) || onOperate?.(op, path) === false) {
+      return
+    }
+    const { element, row, zone } = block
+    if (op === 'move-up' || op === 'move-down') {
+      // The Block keeps its element (Blocks are keyed by id), which gets its new Path on refresh.
+      const newPath = selectionAfterOperation(op, path)!
+      selectedPath = newPath
+      track({
+        element,
+        path: newPath,
+        settled: () => !element.isConnected || element.getAttribute(BLOCK_ATTR) === newPath,
+        until: Date.now() + PENDING_TIMEOUT_MS,
+        zonePath: row.fieldPath,
+      })
+    } else if (op === 'delete') {
+      const blocksBefore = block.count
+      selectedPath = null
+      hoverPath = null
+      track({
+        removing: element,
+        settled: () =>
+          !element.isConnected || !zone.isConnected || blocksOf(zone).length < blocksBefore,
+        until: Date.now() + PENDING_TIMEOUT_MS,
+        zonePath: row.fieldPath,
+      })
+    }
+    // A duplicate's Placeholder and Selection come from the admin, which knows the label.
+  }
+
+  const toolbar = (): null | Toolbar => {
+    if (!onOperate || !canOperate()) {
+      return null
+    }
+    const block = locate(selectedPath)
+    if (!block) {
+      return null
+    }
+    const disabled = BLOCK_OPERATIONS.filter((op) => !canApply(op, block.index, block.count))
+    return { disabled, element: block.element, path: block.path }
   }
 
   const insertButtons = (): InsertButton[] => {
@@ -95,7 +191,7 @@ export function createSelectionController({
     const buttons: InsertButton[] = []
     // Before and after the hovered Block, or the selected one when nothing is hovered.
     const anchorPath = hoverPath ?? selectedPath
-    const anchor = anchorPath && !pending.has(anchorPath) ? findBlock(doc, anchorPath) : null
+    const anchor = anchorPath && !isBusy(anchorPath) ? findBlock(doc, anchorPath) : null
     const row = anchorPath ? blockRow(anchorPath) : null
     if (anchor && row) {
       const rect = anchor.getBoundingClientRect()
@@ -108,7 +204,7 @@ export function createSelectionController({
     // Every empty Drop Zone, at any depth.
     for (const zone of dropZones(doc)) {
       const zonePath = zone.getAttribute(DROP_ZONE_ATTR)
-      if (!isPath(zonePath) || blocksOf(zone).length > 0 || pending.has(joinPath(zonePath, 0))) {
+      if (!isPath(zonePath) || blocksOf(zone).length > 0 || isBusy(zonePath)) {
         continue
       }
       const rect = zone.getBoundingClientRect()
@@ -125,10 +221,15 @@ export function createSelectionController({
 
   const draw = () => {
     frame = null
-    settlePlaceholders()
+    settle()
     overlay.draw('selected', target(selectedPath))
-    overlay.draw('hover', hoverPath === selectedPath ? null : target(hoverPath))
+    overlay.draw(
+      'hover',
+      hoverPath === selectedPath || isBusy(hoverPath) ? null : target(hoverPath),
+    )
     overlay.drawInserts(insertButtons())
+    overlay.drawToolbar(toolbar())
+    overlay.drawRemovals(changes.flatMap((c) => (c.removing ? [c.removing] : [])))
     if (heldScroll && view) {
       if (Date.now() > heldScroll.until) {
         heldScroll = null
@@ -155,6 +256,11 @@ export function createSelectionController({
     }
     // Editing, not browsing: links and buttons inside Blocks don't fire.
     event.preventDefault()
+    // Until the refresh lands, a busy zone's Paths are stale: picking one could select the wrong
+    // Block in the Form Column.
+    if (isBusy(path)) {
+      return
+    }
     selectedPath = path
     schedule()
     onSelect(path)
@@ -224,10 +330,10 @@ export function createSelectionController({
       }
       view?.removeEventListener('scroll', schedule, { capture: true })
       view?.removeEventListener('resize', schedule)
-      for (const insert of pending.values()) {
-        insert.element.remove()
+      for (const change of changes) {
+        change.cleanup?.()
       }
-      pending.clear()
+      changes.length = 0
       overlay.destroy()
     },
     overlay,
@@ -237,21 +343,23 @@ export function createSelectionController({
         return
       }
       const path = joinPath(zonePath, index)
-      pending.get(path)?.element.remove()
-      pending.set(path, {
-        blocksBefore: blocksOf(zone).length,
-        element: insertPlaceholder(doc, zone, index, label),
-        until: Date.now() + PLACEHOLDER_TIMEOUT_MS,
-        zone,
+      const blocksBefore = blocksOf(zone).length
+      const element = insertPlaceholder(doc, zone, index, label)
+      track({
+        cleanup: () => element.remove(),
+        element,
+        label,
+        path,
+        settled: () => !zone.isConnected || blocksOf(zone).length > blocksBefore,
+        until: Date.now() + PENDING_TIMEOUT_MS,
+        zonePath,
       })
-      setTimeout(schedule, PLACEHOLDER_TIMEOUT_MS + 50)
-      schedule()
     },
     redraw: schedule,
     select: (path, reveal = false) => {
       selectedPath = path && isPath(path) ? path : null
       if (reveal && selectedPath) {
-        const element = findBlock(doc, selectedPath)
+        const element = target(selectedPath)?.element
         if (element && !isInView(element)) {
           element.scrollIntoView({ behavior: 'smooth', block: 'center' })
         }

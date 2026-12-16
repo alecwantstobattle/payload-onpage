@@ -128,3 +128,28 @@ describe('insert and placeholder', () => {
     ).toEqual({ ok: false, reason: 'unknown-type' })
   })
 })
+
+describe('operation', () => {
+  it.each(['move-up', 'move-down', 'duplicate', 'delete'])('accepts %s on a nested Block', (op) => {
+    const message = createMessage('operation', { op, path: 'layout.1.columns.0.blocks.1' } as never)
+    expect(parseMessage(message, ['operation']).ok).toBe(true)
+  })
+
+  it.each([
+    ['an unknown operation', { op: 'explode', path: 'layout.0' }],
+    ['a missing operation', { path: 'layout.0' }],
+    ['a missing path', { op: 'delete' }],
+    ['a selector as the path', { op: 'delete', path: 'layout.0"]' }],
+  ])('rejects %s', (_, payload) => {
+    expect(parseMessage(createMessage('operation', payload as never), ['operation'])).toEqual({
+      ok: false,
+      reason: 'malformed',
+    })
+  })
+
+  it('only flows Bridge → admin', () => {
+    expect(BRIDGE_TO_ADMIN).toContain('operation')
+    const message = createMessage('operation', { op: 'delete', path: 'layout.0' })
+    expect(parseMessage(message, ADMIN_TO_BRIDGE)).toEqual({ ok: false, reason: 'unknown-type' })
+  })
+})

@@ -29,8 +29,10 @@ export function startBridge({
   let session: BridgeSession | null = null
   const selection = createSelectionController({
     canInsert: () => Boolean(session?.adminCapabilities?.includes('insert')),
+    canOperate: () => Boolean(session?.adminCapabilities?.includes('operation')),
     doc: win.document,
     onInsert: (zonePath, index) => session?.insert(zonePath, index),
+    onOperate: (op, path) => session?.operate(op, path) ?? false,
     onSelect: (path) => session?.select(path),
   })
 
