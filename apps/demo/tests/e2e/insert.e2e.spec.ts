@@ -149,7 +149,7 @@ test.describe('Inserting Blocks', () => {
       const placeholderSeen = await watchForPlaceholder()
       await chooseBlock('Call to Action')
 
-      expect(await placeholderSeen()).toBe('Call to Action')
+      await expect.poll(placeholderSeen).toBe('Call to Action')
       const path = `layout.${index}`
       await expect(pane()).toHaveAttribute('data-onpage-selection', path)
 
@@ -182,7 +182,7 @@ test.describe('Inserting Blocks', () => {
 
     const placeholderSeen = await watchForPlaceholder()
     await chooseBlock('Content')
-    expect(await placeholderSeen()).toBe('Content')
+    await expect.poll(placeholderSeen).toBe('Content')
     await expect(pane()).toHaveAttribute('data-onpage-selection', `${zone}.0`)
 
     await expect(zoneBlocks(zone)).toHaveCount(1, { timeout: 60_000 })

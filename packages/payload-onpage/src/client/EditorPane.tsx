@@ -2,6 +2,7 @@ import { useDocumentEvents, useLivePreviewContext } from '@payloadcms/ui'
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import { type BridgeConnection, useBridge } from './useBridge'
+import { useBlockOperations } from './useBlockOperations'
 import { useInsert } from './useInsert'
 import { useSelection } from './useSelection'
 
@@ -59,10 +60,14 @@ export const EditorPane: React.FC = () => {
   })
   const placeholderRef = useRef<BridgeConnection['placeholder']>(() => {})
   const insert = useInsert({
-    onInserted: ({ index, label, path, row, zonePath }) => {
+    onInserted: ({ index, label, path, rowId, zonePath }) => {
       placeholderRef.current(zonePath, index, label)
-      selection.selectInserted(path, row)
+      selection.selectAfterChange(path, (rows) => rows[index]?.id === rowId)
     },
+  })
+  const operate = useBlockOperations({
+    placeholder: (zonePath, index, label) => placeholderRef.current(zonePath, index, label),
+    selectAfterChange: selection.selectAfterChange,
   })
   const bridge = useBridge(iframeRef, url, {
     // A Bridge that (re)connects — after a reload or locale switch — gets the current Selection.
@@ -72,6 +77,7 @@ export const EditorPane: React.FC = () => {
       }
     },
     onInsert: insert.requestInsert,
+    onOperation: operate,
     onSelect: selection.fromCanvas,
   })
   const { placeholder, refresh, select } = bridge

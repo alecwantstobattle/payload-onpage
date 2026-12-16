@@ -1,3 +1,5 @@
+import type { BlockOperation } from '../path'
+
 import { type Channel, createChannel, type MessagePeer, type MessageTarget } from './channel'
 import {
   ADMIN_TO_BRIDGE,
@@ -6,6 +8,7 @@ import {
   createMessage,
   type HelloMessage,
   type InsertMessage,
+  type OperationMessage,
   type PlaceholderMessage,
   type RefreshMessage,
   type SelectMessage,
@@ -13,8 +16,18 @@ import {
 } from './messages'
 
 /** What this version of each side can do. */
-export const BRIDGE_CAPABILITIES: readonly Capability[] = ['insert', 'refresh', 'select']
-export const ADMIN_CAPABILITIES: readonly Capability[] = ['insert', 'refresh', 'select']
+export const BRIDGE_CAPABILITIES: readonly Capability[] = [
+  'insert',
+  'operation',
+  'refresh',
+  'select',
+]
+export const ADMIN_CAPABILITIES: readonly Capability[] = [
+  'insert',
+  'operation',
+  'refresh',
+  'select',
+]
 
 type SessionOptions = {
   capabilities?: readonly string[]
@@ -30,6 +43,8 @@ export type BridgeSession = {
   close(): void
   /** Asks the admin to add a Block to a Drop Zone. False if it can't. */
   insert(path: string, index: number): boolean
+  /** Asks the admin to move, duplicate or delete a Block. False if it can't. */
+  operate(op: BlockOperation, path: string): boolean
   /** Tells the admin the editor selected a Block on the Canvas. False if it can't take it. */
   select(path: null | string): boolean
 }
@@ -65,7 +80,7 @@ export function createBridgeSession(
           }
           break
         case 'placeholder':
-          if (capabilities.includes('insert')) {
+          if (capabilities.includes('insert') || capabilities.includes('operation')) {
             options.onPlaceholder?.(message.path, message.index, message.label)
           }
           break
@@ -87,6 +102,9 @@ export function createBridgeSession(
     insert: (path, index) =>
       Boolean(adminCapabilities?.includes('insert')) &&
       channel.send(createMessage<InsertMessage>('insert', { index, path })),
+    operate: (op, path) =>
+      Boolean(adminCapabilities?.includes('operation')) &&
+      channel.send(createMessage<OperationMessage>('operation', { op, path })),
     select: (path) =>
       Boolean(adminCapabilities?.includes('select')) &&
       channel.send(createMessage<SelectMessage>('select', { path })),
@@ -115,6 +133,7 @@ export function createAdminSession(
   options: SessionOptions & {
     onConnect?: (bridgeCapabilities: readonly string[]) => void
     onInsert?: (path: string, index: number) => void
+    onOperation?: (op: BlockOperation, path: string) => void
     onSelect?: (path: null | string) => void
   },
 ): AdminSession {
@@ -142,6 +161,11 @@ export function createAdminSession(
             options.onInsert?.(message.path, message.index)
           }
           break
+        case 'operation':
+          if (capabilities.includes('operation')) {
+            options.onOperation?.(message.op, message.path)
+          }
+          break
       }
     },
     onReject: options.onReject,
@@ -155,9 +179,11 @@ export function createAdminSession(
       return bridgeCapabilities
     },
     close: () => channel.close(),
+    // Placeholders show inserts and duplicates.
     placeholder: (path, index, label) =>
-      Boolean(bridgeCapabilities?.includes('insert')) &&
-      channel.send(createMessage<PlaceholderMessage>('placeholder', { index, label, path })),
+      Boolean(
+        bridgeCapabilities?.includes('insert') || bridgeCapabilities?.includes('operation'),
+      ) && channel.send(createMessage<PlaceholderMessage>('placeholder', { index, label, path })),
     refresh: () =>
       Boolean(bridgeCapabilities?.includes('refresh')) &&
       channel.send(createMessage<RefreshMessage>('refresh', {})),

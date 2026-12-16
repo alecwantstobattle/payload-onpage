@@ -81,7 +81,7 @@ Inserting a block opens Payload's own block-selection drawer (`BlocksDrawer`, ex
 
 ### Protocol
 
-Admin ↔ Bridge communication is a typed, versioned, runtime-validated `postMessage` message set (discriminated union: `select`, `patch`, `insert`, `move`, `refresh`, …).
+Admin ↔ Bridge communication is a typed, versioned, runtime-validated `postMessage` message set (discriminated union: `select`, `insert`, `operation`, `placeholder`, `refresh`, `patch`, …).
 
 - Connection starts with a **handshake that advertises capabilities**, not just a version number.
 - Unknown message types are ignored, so new messages never break old Bridges. A v2 admin that meets a v1 Bridge hides Builder Mode instead of breaking.
@@ -96,6 +96,7 @@ See [ADR-0003](./docs/adr/0003-hybrid-refresh-model.md).
 - While an inline field has focus, refreshes are held until blur, then applied once.
 - Selection, scroll position and the selected block are tracked by **path**, never DOM node, and re-resolved after every refresh.
 - Insert and duplicate show a **Placeholder** (skeleton with the block's label) immediately, replaced when the refresh lands.
+- Until the refresh lands, a Drop Zone with a pending change is busy: its Paths are stale, so its Blocks can't be picked, hovered or operated on. A moved Block keeps its outline and a deleted one is dimmed.
 
 ## v1 — On-page editing
 

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
+import type { BlockOperation } from '../path'
+
 import { type AdminSession, createAdminSession } from '../protocol'
 
 export type BridgeConnection = {
@@ -18,6 +20,8 @@ export type BridgeEvents = {
   onConnect?: () => void
   /** The editor clicked a "+" button on the Canvas. */
   onInsert?: (zonePath: string, index: number) => void
+  /** The editor used the toolbar on the Canvas to move, duplicate or delete a Block. */
+  onOperation?: (op: BlockOperation, path: string) => void
   /** The editor selected a Block on the Canvas. */
   onSelect?: (path: null | string) => void
 }
@@ -51,6 +55,7 @@ export function useBridge(
         }
       },
       onInsert: (zonePath, index) => eventsRef.current.onInsert?.(zonePath, index),
+      onOperation: (op, path) => eventsRef.current.onOperation?.(op, path),
       onSelect: (path) => eventsRef.current.onSelect?.(path),
       peer: () => iframeRef.current?.contentWindow,
       peerOrigin: new URL(url, window.location.href).origin,
