@@ -11,6 +11,7 @@ It started as Payload's official [website template](https://github.com/payloadcm
 - The page layout renders through `<RenderBlocks>` from `payload-onpage/react` (`src/blocks/RenderBlocks.tsx`), which marks every Block and Drop Zone for the editor with no visual change for visitors.
 - A `Columns` block (`src/blocks/Columns`): up to four columns, each with its own blocks field, to prove selection, inserting and editing work on nested Blocks (`layout.1.columns.0.blocks.2`).
 - Inline Fields: the Call to Action and Content blocks have a plain-text `heading` and `body` (textarea) above their rich text, marked with `field()`, so they can be typed into on the Canvas. The seeded Call to Action uses them. Rich text stays in the Form Column.
+- Validation errors: the Call to Action `heading` is required and at most 80 characters, so publishing a page with an empty or too-long one shows the errors on the Canvas.
 - Localization (English and Spanish). Page `title` and the hero's rich text are localized; in draft mode the page reads the admin's locale from `?locale=`.
 
 ## The public demo sandbox

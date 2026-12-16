@@ -8,6 +8,8 @@ import { type AdminSession, createAdminSession } from '../protocol'
 export type BridgeConnection = {
   /** True once the Bridge in the Canvas has completed the handshake. */
   connected: boolean
+  /** Shows these fields' validation errors on the Canvas (an empty list clears them). */
+  errors: (paths: readonly string[]) => void
   /** Shows a Placeholder on the Canvas where a Block was just added. */
   placeholder: (zonePath: string, index: number, label: string) => void
   /** Re-renders the Canvas after a save. */
@@ -94,9 +96,13 @@ export function useBridge(
     sessionRef.current?.select(path, options)
   }, [])
 
+  const errors = useCallback((paths: readonly string[]) => {
+    sessionRef.current?.errors(paths)
+  }, [])
+
   const placeholder = useCallback((zonePath: string, index: number, label: string) => {
     sessionRef.current?.placeholder(zonePath, index, label)
   }, [])
 
-  return { connected, placeholder, refresh, select }
+  return { connected, errors, placeholder, refresh, select }
 }

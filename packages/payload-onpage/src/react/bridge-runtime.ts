@@ -67,6 +67,7 @@ export function startBridge({
       root.dataset.onpageBridgeConnected = ''
       selection.redraw()
     },
+    onErrors: (paths) => selection.errors(paths),
     onEditable: (path, check) => {
       inline.answer(path, check)
       selection.redraw()

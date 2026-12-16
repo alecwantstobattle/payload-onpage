@@ -9,6 +9,7 @@ import {
   createMessage,
   type EditableMessage,
   type EditMessage,
+  type ErrorsMessage,
   type HelloMessage,
   type InsertMessage,
   type OperationMessage,
@@ -21,6 +22,7 @@ import {
 
 /** What this version of each side can do. */
 export const BRIDGE_CAPABILITIES: readonly Capability[] = [
+  'errors',
   'inline',
   'insert',
   'operation',
@@ -28,6 +30,7 @@ export const BRIDGE_CAPABILITIES: readonly Capability[] = [
   'select',
 ]
 export const ADMIN_CAPABILITIES: readonly Capability[] = [
+  'errors',
   'inline',
   'insert',
   'operation',
@@ -64,6 +67,7 @@ export function createBridgeSession(
   options: SessionOptions & {
     onConnect?: (adminCapabilities: readonly string[]) => void
     onEditable?: (path: string, check: InlineCheck) => void
+    onErrors?: (paths: readonly string[]) => void
     onPlaceholder?: (path: string, index: number, label: string) => void
     onRefresh: () => void
     onSelect?: (path: null | string, reveal: boolean) => void
@@ -105,6 +109,11 @@ export function createBridgeSession(
             )
           }
           break
+        case 'errors':
+          if (capabilities.includes('errors')) {
+            options.onErrors?.(message.paths)
+          }
+          break
       }
     },
     onReject: options.onReject,
@@ -144,6 +153,8 @@ export type AdminSession = {
   close(): void
   /** Answers the Bridge's `edit` request for the Field Marker at `path`. */
   editable(path: string, check: InlineCheck): boolean
+  /** Shows these fields' validation errors on the Canvas (replacing any shown). */
+  errors(paths: readonly string[]): boolean
   /** Shows a Placeholder where a Block was just added. False if the Bridge can't. */
   placeholder(path: string, index: number, label: string): boolean
   /** Asks the Bridge to refresh the Canvas. False if no Bridge that can refresh is connected. */
@@ -230,6 +241,9 @@ export function createAdminSession(
             : { ok: false, path, reason: check.reason },
         ),
       ),
+    errors: (paths) =>
+      Boolean(bridgeCapabilities?.includes('errors')) &&
+      channel.send(createMessage<ErrorsMessage>('errors', { paths: [...paths] })),
     // Placeholders show inserts and duplicates.
     placeholder: (path, index, label) =>
       Boolean(

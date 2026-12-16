@@ -20,8 +20,9 @@ function setup() {
   const refresh = vi.fn()
   const stop = startBridge({ adminOrigin: admin.origin, refresh, win })
   stopBridge = stop
-  const welcome = (capabilities = ['inline', 'insert', 'operation', 'refresh', 'select']) =>
-    deliver(canvas, createMessage('welcome', { capabilities }), admin.origin, admin)
+  const welcome = (
+    capabilities = ['errors', 'inline', 'insert', 'operation', 'refresh', 'select'],
+  ) => deliver(canvas, createMessage('welcome', { capabilities }), admin.origin, admin)
   return { admin, canvas, refresh, root, stop, welcome }
 }
 
@@ -36,7 +37,7 @@ describe('startBridge', () => {
   it('says hello to the admin, marks the page and connects on welcome', () => {
     const { admin, root, welcome } = setup()
     expect(admin.sent[0]?.message).toMatchObject({
-      capabilities: ['inline', 'insert', 'operation', 'refresh', 'select'],
+      capabilities: ['errors', 'inline', 'insert', 'operation', 'refresh', 'select'],
       type: 'hello',
     })
     expect(root.dataset.onpageBridge).toBe('1')
@@ -209,6 +210,53 @@ describe('startBridge', () => {
       stop()
       stopBridge = null
       expect(heading.hasAttribute('contenteditable')).toBe(false)
+    })
+  })
+
+  describe('validation errors', () => {
+    const errorsOf = () => {
+      const root = document.querySelector(OVERLAY_TAG)!.shadowRoot!
+      const visible = (selector: string) =>
+        [...root.querySelectorAll<HTMLElement>(selector)].filter((el) => !el.hidden)
+      return {
+        blocks: visible('[data-onpage-error-block]').map((el) => [
+          el.dataset.onpagePath,
+          el.textContent,
+        ]),
+        fields: visible('[data-onpage-error-field]').map((el) => el.dataset.onpagePath),
+      }
+    }
+    const sendErrors = (paths: string[]) => {
+      const { admin, canvas } = env!
+      deliver(canvas, createMessage('errors', { paths }), admin.origin, admin)
+    }
+    let env: ReturnType<typeof setup> | null = null
+
+    it('outlines each errored Block with its count and highlights errored Field Markers', async () => {
+      env = setup()
+      env.welcome()
+      sendErrors(['layout.1.heading', 'layout.1.body', 'title'])
+      await nextFrame()
+      expect(errorsOf()).toEqual({ blocks: [['layout.1', '2']], fields: ['layout.1.heading'] })
+    })
+
+    it('clears them when the admin sends an empty list', async () => {
+      env = setup()
+      env.welcome()
+      sendErrors(['layout.0.title'])
+      await nextFrame()
+      expect(errorsOf().blocks).toEqual([['layout.0', '1']])
+      sendErrors([])
+      await nextFrame()
+      expect(errorsOf()).toEqual({ blocks: [], fields: [] })
+    })
+
+    it('shows nothing for errors outside every Block without a Field Marker', async () => {
+      env = setup()
+      env.welcome()
+      sendErrors(['title'])
+      await nextFrame()
+      expect(errorsOf()).toEqual({ blocks: [], fields: [] })
     })
   })
 })

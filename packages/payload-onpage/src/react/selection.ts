@@ -1,3 +1,4 @@
+import { errorsByBlock } from '../errors'
 import {
   BLOCK_ATTR,
   BLOCK_TYPE_ATTR,
@@ -26,6 +27,11 @@ export type SelectionController = {
   destroy(): void
   /** Call around a Canvas refresh so the scroll position survives it. */
   beforeRefresh(): void
+  /**
+   * Shows these fields' validation errors (from the admin): each errored Block outlined with a
+   * count, each errored Field Marker highlighted. Replaces the errors shown before.
+   */
+  errors(paths: readonly string[]): void
   readonly overlay: Overlay
   /**
    * Shows a Placeholder where a Block was just added (at `index` of the Drop Zone at `zonePath`)
@@ -102,6 +108,7 @@ export function createSelectionController({
   let selectedPath: null | string = null
   let hoverPath: null | string = null
   let hoverField: HTMLElement | null = null
+  let errorPaths: readonly string[] = []
   let frame: null | number = null
   let heldScroll: { until: number; x: number; y: number } | null = null
 
@@ -228,9 +235,26 @@ export function createSelectionController({
     return buttons
   }
 
+  /** Where the current errors show, re-resolved against the page (and skipping busy zones). */
+  const errorMarks = () => {
+    const paths = errorPaths.filter((path) => !isBusy(path))
+    if (paths.length === 0) {
+      return { blocks: [], fields: [] }
+    }
+    const blocks = [...errorsByBlock(paths, (path) => Boolean(findBlock(doc, path)))].map(
+      ([path, count]) => ({ count, element: findBlock(doc, path)!, path }),
+    )
+    const errored = new Set(paths)
+    const fields = [...doc.querySelectorAll<HTMLElement>(`[${FIELD_ATTR}]`)]
+      .map((element) => ({ element, path: element.getAttribute(FIELD_ATTR) ?? '' }))
+      .filter(({ path }) => errored.has(path))
+    return { blocks, fields }
+  }
+
   const draw = () => {
     frame = null
     settle()
+    overlay.drawErrors(errorMarks())
     overlay.draw('selected', target(selectedPath))
     overlay.draw(
       'hover',
@@ -357,6 +381,10 @@ export function createSelectionController({
       if (view) {
         heldScroll = { until: Date.now() + SCROLL_HOLD_MS, x: view.scrollX, y: view.scrollY }
       }
+    },
+    errors: (paths) => {
+      errorPaths = paths.filter(isPath)
+      schedule()
     },
     destroy: () => {
       mutations?.disconnect()

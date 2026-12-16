@@ -13,7 +13,12 @@ const inlineFields: Field[] = [
   {
     name: 'heading',
     type: 'text',
-    admin: { description: 'Shown above the rich text. Editable on the page.' },
+    admin: {
+      description: 'Shown above the rich text. Editable on the page. Required to publish.',
+    },
+    // Required and capped so the demo can show validation errors on the Canvas.
+    maxLength: 80,
+    required: true,
   },
   {
     name: 'body',
