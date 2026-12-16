@@ -3,7 +3,7 @@ import { getFieldPaths } from 'payload/shared'
 import { blockPathFromRowDomId, rowsAlongPath } from '../path'
 
 /** The part of a Payload form-state row this module reads. */
-export type FormRow = { blockType?: string; collapsed?: boolean; id: string }
+export type FormRow = { blockType?: string; collapsed?: boolean; id: string; isLoading?: boolean }
 
 /** The part of Payload's form state this module reads: field Path → its rows, if any. */
 export type FormRows = Record<string, { rows?: FormRow[] } | undefined>
@@ -31,8 +31,13 @@ export function planReveal(path: string, fields: FormRows): RowCollapseUpdate[] 
     const isTarget = level === along.length - 1
     let changed = false
     const rows = current.map((row, i) => {
-      const collapsed = i === index ? false : isTarget ? true : Boolean(row.collapsed)
-      if (collapsed === Boolean(row.collapsed)) {
+      if (i !== index && !isTarget) {
+        return row
+      }
+      // A row without `collapsed` (e.g. one just added) falls back to the field's `initCollapsed`,
+      // so the state is written explicitly rather than read as expanded.
+      const collapsed = i !== index
+      if (row.collapsed === collapsed) {
         return row
       }
       changed = true
@@ -73,9 +78,22 @@ export function blockPathAt(target: Element | null, fields: FormRows): null | st
   return null
 }
 
+/** Labels as Payload's client config carries them: plain or per-language. */
+export type ConfigLabel = Record<string, string> | string
+
+/** The part of a Payload client block config this module reads. */
+export type ConfigBlock = {
+  fields?: ConfigField[]
+  labels?: { plural?: ConfigLabel; singular?: ConfigLabel }
+  slug: string
+}
+
 /** The part of a Payload client field config this module reads. */
 export type ConfigField = {
+  blockReferences?: (ConfigBlock | string)[]
+  blocks?: ConfigBlock[]
   fields?: ConfigField[]
+  labels?: { plural?: ConfigLabel; singular?: ConfigLabel }
   name?: string
   tabs?: ConfigField[]
   type?: string
@@ -146,4 +164,121 @@ function childPaths(field: ConfigField, index: number, parent: Parent): Parent {
     parentSchemaPath: parent.schemaPath,
   })
   return { indexPath, path, schemaPath }
+}
+
+/** The block types a blocks field allows, resolving references the way Payload's field does. */
+export function blocksOfField(
+  field: ConfigField,
+  blocksMap: Record<string, ConfigBlock> = {},
+): ConfigBlock[] {
+  if (!field.blockReferences) {
+    return field.blocks ?? []
+  }
+  return field.blockReferences
+    .map((ref) => (typeof ref === 'string' ? blocksMap[ref] : ref))
+    .filter((block): block is ConfigBlock => Boolean(block))
+}
+
+export type BlocksFieldInfo = {
+  /** The block types the field allows. */
+  blocks: ConfigBlock[]
+  field: ConfigField
+  schemaPath: string
+}
+
+/**
+ * The blocks field at `path` (e.g. `layout.1.columns.0.blocks`), found by walking the collection's
+ * field config through tabs, rows, groups, array rows and Blocks. A Block's fields come from its
+ * type, which is read from the form state's rows. Null if `path` isn't a blocks field.
+ */
+export function blocksFieldAt(
+  fields: ConfigField[],
+  path: string,
+  formRows: FormRows,
+  blocksMap: Record<string, ConfigBlock> = {},
+): BlocksFieldInfo | null {
+  const found = resolveField(
+    fields,
+    path,
+    { indexPath: '', path: '', schemaPath: '' },
+    formRows,
+    blocksMap,
+  )
+  if (!found || found.field.type !== 'blocks') {
+    return null
+  }
+  return { blocks: blocksOfField(found.field, blocksMap), ...found }
+}
+
+function resolveField(
+  fields: ConfigField[],
+  target: string,
+  parent: Parent,
+  formRows: FormRows,
+  blocksMap: Record<string, ConfigBlock>,
+): { field: ConfigField; schemaPath: string } | null {
+  for (const [index, field] of fields.entries()) {
+    const own = childPaths(field, index, parent)
+    let found: { field: ConfigField; schemaPath: string } | null = null
+    if (field.name) {
+      if (own.path === target) {
+        return { field, schemaPath: own.schemaPath }
+      }
+      if (!target.startsWith(`${own.path}.`)) {
+        continue
+      }
+      const rowIndex = target.slice(own.path.length + 1).split('.')[0] ?? ''
+      const rowPath = `${own.path}.${rowIndex}`
+      if (field.type === 'group' && field.fields) {
+        found = resolveField(field.fields, target, own, formRows, blocksMap)
+      } else if (field.type === 'array' && /^\d+$/.test(rowIndex)) {
+        found = resolveField(
+          field.fields ?? [],
+          target,
+          { indexPath: '', path: rowPath, schemaPath: own.schemaPath },
+          formRows,
+          blocksMap,
+        )
+      } else if (field.type === 'blocks' && /^\d+$/.test(rowIndex)) {
+        const blockType = formRows[own.path]?.rows?.[Number(rowIndex)]?.blockType
+        const block = blocksOfField(field, blocksMap).find((b) => b.slug === blockType)
+        if (block) {
+          found = resolveField(
+            block.fields ?? [],
+            target,
+            { indexPath: '', path: rowPath, schemaPath: `${own.schemaPath}.${block.slug}` },
+            formRows,
+            blocksMap,
+          )
+        }
+      }
+    } else if (field.type === 'tabs') {
+      for (const [tabIndex, tab] of (field.tabs ?? []).entries()) {
+        found = resolveField(
+          tab.fields ?? [],
+          target,
+          childPaths(tab, tabIndex, own),
+          formRows,
+          blocksMap,
+        )
+        if (found) {
+          break
+        }
+      }
+    } else if (field.fields) {
+      found = resolveField(field.fields, target, own, formRows, blocksMap)
+    }
+    if (found) {
+      return found
+    }
+  }
+  return null
+}
+
+/** A label in the admin's language, falling back to the first one given, then to `fallback`. */
+export function labelText(label: ConfigLabel | undefined, language: string, fallback: string) {
+  if (typeof label === 'string') {
+    return label
+  }
+  return (label && (label[language] ?? Object.values(label)[0])) || fallback
 }

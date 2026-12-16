@@ -3,9 +3,12 @@ import { describe, expect, it } from 'vitest'
 
 import {
   blockPathAt,
+  blocksFieldAt,
   blocksFieldPaths,
+  type ConfigBlock,
   type ConfigField,
   type FormRows,
+  labelText,
   planReveal,
   tabsToReveal,
 } from './formColumn'
@@ -34,6 +37,23 @@ describe('planReveal', () => {
         collapsedIDs: ['b', 'c'],
         fieldPath: 'layout',
         rows: [block('a'), block('b', true), block('c', true)],
+      },
+    ])
+  })
+
+  it('writes the state of a just-added row, which has none and would fall back to initCollapsed', () => {
+    const fields: FormRows = {
+      layout: { rows: [block('a', true), { blockType: 'cta', id: 'new' }, block('c', true)] },
+    }
+    expect(planReveal('layout.1', fields)).toEqual([
+      {
+        collapsedIDs: ['a', 'c'],
+        fieldPath: 'layout',
+        rows: [
+          block('a', true),
+          { blockType: 'cta', collapsed: false, id: 'new' },
+          block('c', true),
+        ],
       },
     ])
   })
@@ -169,5 +189,84 @@ describe('tabsToReveal', () => {
     expect(tabsToReveal([{ name: 'layout', type: 'blocks' }], 'layout.0')).toEqual([])
     expect(tabsToReveal(pages, 'missing.0')).toEqual([])
     expect(tabsToReveal(pages, 'title')).toEqual([])
+  })
+})
+
+describe('blocksFieldAt', () => {
+  const content: ConfigBlock = { fields: [{ name: 'richText', type: 'richText' }], slug: 'content' }
+  const cta: ConfigBlock = { labels: { singular: 'Call to Action' }, slug: 'cta' }
+  const media: ConfigBlock = { slug: 'mediaBlock' }
+  const columns: ConfigBlock = {
+    fields: [
+      {
+        name: 'columns',
+        type: 'array',
+        fields: [{ name: 'blocks', type: 'blocks', blocks: [content, cta] }],
+      },
+    ],
+    slug: 'columns',
+  }
+  // The demo's shape: layout in an unnamed tab, Columns nesting a blocks field per column.
+  const pages: ConfigField[] = [
+    { name: 'title', type: 'text' },
+    {
+      type: 'tabs',
+      tabs: [
+        { fields: [{ name: 'hero', type: 'group', fields: [{ name: 'type', type: 'select' }] }] },
+        {
+          fields: [
+            {
+              name: 'layout',
+              type: 'blocks',
+              blocks: [content, cta, columns],
+              labels: { singular: 'Section' },
+            },
+          ],
+        },
+      ],
+    },
+    {
+      name: 'meta',
+      type: 'group',
+      fields: [{ name: 'extras', type: 'blocks', blockReferences: ['mediaBlock', cta] }],
+    },
+  ]
+  const rows: FormRows = {
+    layout: { rows: [block('a'), { blockType: 'columns', id: 'b' }, block('c')] },
+    'layout.1.columns': { rows: [{ id: 'col0' }, { id: 'col1' }] },
+  }
+
+  it('finds a top-level blocks field inside a tab, with its allowed blocks', () => {
+    const info = blocksFieldAt(pages, 'layout', rows)!
+    expect(info.blocks.map((b) => b.slug)).toEqual(['content', 'cta', 'columns'])
+    expect(info.field.labels?.singular).toBe('Section')
+    expect(info.schemaPath).toBe('_index-1-1.layout')
+  })
+
+  it('finds a blocks field nested in a Block’s array row, offering only its own blocks', () => {
+    const info = blocksFieldAt(pages, 'layout.1.columns.0.blocks', rows)!
+    expect(info.blocks.map((b) => b.slug)).toEqual(['content', 'cta'])
+    expect(info.schemaPath).toBe('_index-1-1.layout.columns.columns.blocks')
+  })
+
+  it('resolves block references through the blocks map', () => {
+    const info = blocksFieldAt(pages, 'meta.extras', rows, { mediaBlock: media })!
+    expect(info.blocks.map((b) => b.slug)).toEqual(['mediaBlock', 'cta'])
+  })
+
+  it('is null for fields that are not blocks fields, and for unknown Paths', () => {
+    expect(blocksFieldAt(pages, 'title', rows)).toBeNull()
+    expect(blocksFieldAt(pages, 'layout.1.columns', rows)).toBeNull()
+    expect(blocksFieldAt(pages, 'layout.0.columns.0.blocks', rows)).toBeNull()
+    expect(blocksFieldAt(pages, 'nope', rows)).toBeNull()
+  })
+})
+
+describe('labelText', () => {
+  it('uses plain labels, the admin language, then any language, then the fallback', () => {
+    expect(labelText('Content', 'es', 'content')).toBe('Content')
+    expect(labelText({ en: 'Content', es: 'Contenido' }, 'es', 'content')).toBe('Contenido')
+    expect(labelText({ en: 'Content' }, 'fr', 'content')).toBe('Content')
+    expect(labelText(undefined, 'en', 'content')).toBe('content')
   })
 })

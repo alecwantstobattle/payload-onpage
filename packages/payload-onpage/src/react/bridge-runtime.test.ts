@@ -10,15 +10,17 @@ let stopBridge: (() => void) | null = null
 
 function setup() {
   document.body.innerHTML = `
-    <div data-onpage-block="layout.0" data-onpage-block-type="content"><p id="a">A</p></div>
-    <div data-onpage-block="layout.1" data-onpage-block-type="cta"><p id="b">B</p></div>`
+    <div data-onpage-drop-zone="layout" data-onpage-allowed="content cta">
+      <div data-onpage-block="layout.0" data-onpage-block-type="content"><p id="a">A</p></div>
+      <div data-onpage-block="layout.1" data-onpage-block-type="cta"><p id="b">B</p></div>
+    </div>`
   const { admin, canvas } = linkedWindows('https://site.test')
   const root = document.documentElement
   const win = Object.assign(canvas, { document }) as never
   const refresh = vi.fn()
   const stop = startBridge({ adminOrigin: admin.origin, refresh, win })
   stopBridge = stop
-  const welcome = (capabilities = ['refresh', 'select']) =>
+  const welcome = (capabilities = ['insert', 'refresh', 'select']) =>
     deliver(canvas, createMessage('welcome', { capabilities }), admin.origin, admin)
   return { admin, canvas, refresh, root, stop, welcome }
 }
@@ -34,7 +36,7 @@ describe('startBridge', () => {
   it('says hello to the admin, marks the page and connects on welcome', () => {
     const { admin, root, welcome } = setup()
     expect(admin.sent[0]?.message).toMatchObject({
-      capabilities: ['refresh', 'select'],
+      capabilities: ['insert', 'refresh', 'select'],
       type: 'hello',
     })
     expect(root.dataset.onpageBridge).toBe('1')
@@ -81,6 +83,43 @@ describe('startBridge', () => {
       .shadowRoot!.querySelector<HTMLElement>('[data-onpage-outline="selected"]')!
     expect(outline.hidden).toBe(false)
     expect(outline.dataset.onpagePath).toBe('layout.0')
+  })
+
+  it('asks the admin to insert when a "+" button is clicked, once the admin can insert', async () => {
+    const { admin, welcome } = setup()
+    const buttons = () =>
+      document
+        .querySelector(OVERLAY_TAG)!
+        .shadowRoot!.querySelectorAll<HTMLElement>('[data-onpage-insert]:not([hidden])')
+
+    document.getElementById('b')!.dispatchEvent(new Event('pointerover', { bubbles: true }))
+    await nextFrame()
+    expect(buttons()).toHaveLength(0)
+
+    welcome()
+    await nextFrame()
+    expect([...buttons()].map((b) => b.dataset.index)).toEqual(['1', '2'])
+    buttons()[1]!.click()
+    expect(admin.sent.at(-1)?.message).toMatchObject({ index: 2, path: 'layout', type: 'insert' })
+  })
+
+  it('shows a Placeholder the admin asks for', () => {
+    const { admin, canvas, welcome } = setup()
+    welcome()
+    deliver(
+      canvas,
+      createMessage('placeholder', { index: 1, label: 'Call to Action', path: 'layout' }),
+      admin.origin,
+      admin,
+    )
+    expect(
+      document
+        .querySelector('onpage-placeholder')
+        ?.nextElementSibling?.getAttribute('data-onpage-block'),
+    ).toBe('layout.1')
+    expect(document.querySelector('onpage-placeholder')?.getAttribute('data-onpage-label')).toBe(
+      'Call to Action',
+    )
   })
 
   it('cleans up when stopped', () => {

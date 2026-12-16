@@ -2,6 +2,7 @@ import { useDocumentEvents, useLivePreviewContext } from '@payloadcms/ui'
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import { type BridgeConnection, useBridge } from './useBridge'
+import { useInsert } from './useInsert'
 import { useSelection } from './useSelection'
 
 const CANVAS_PADDING = 16
@@ -56,6 +57,13 @@ export const EditorPane: React.FC = () => {
     paneRef,
     showOnCanvas: (path, options) => showOnCanvas.current(path, options),
   })
+  const placeholderRef = useRef<BridgeConnection['placeholder']>(() => {})
+  const insert = useInsert({
+    onInserted: ({ index, label, path, row, zonePath }) => {
+      placeholderRef.current(zonePath, index, label)
+      selection.selectInserted(path, row)
+    },
+  })
   const bridge = useBridge(iframeRef, url, {
     // A Bridge that (re)connects — after a reload or locale switch — gets the current Selection.
     onConnect: () => {
@@ -63,12 +71,14 @@ export const EditorPane: React.FC = () => {
         showOnCanvas.current(selection.selectedPath)
       }
     },
+    onInsert: insert.requestInsert,
     onSelect: selection.fromCanvas,
   })
-  const { refresh, select } = bridge
+  const { placeholder, refresh, select } = bridge
   useEffect(() => {
     showOnCanvas.current = select
-  }, [select])
+    placeholderRef.current = placeholder
+  }, [placeholder, select])
 
   // After every save and autosave, ask the Bridge to re-render the Canvas from the server.
   useEffect(() => {
@@ -257,6 +267,8 @@ export const EditorPane: React.FC = () => {
           </div>
         )}
       </div>
+      {/* Payload's block drawer renders in a portal; it opens from the Canvas's "+" buttons. */}
+      {insert.drawer}
     </div>
   )
 }
