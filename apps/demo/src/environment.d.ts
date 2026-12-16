@@ -5,6 +5,11 @@ declare global {
       DATABASE_URL: string
       NEXT_PUBLIC_SERVER_URL: string
       VERCEL_PROJECT_PRODUCTION_URL: string
+      CRON_SECRET?: string
+      DEMO_MODE?: string
+      DEMO_RATE_LIMIT_WRITES?: string
+      DEMO_RATE_LIMIT_WINDOW_SECONDS?: string
+      BLOB_READ_WRITE_TOKEN?: string
     }
   }
 }

@@ -1,6 +1,6 @@
 # demo
 
-The development playground, end-to-end test target and (later) public demo for `payload-onpage`.
+The development playground, end-to-end test target and public demo sandbox for `payload-onpage`.
 
 It started as Payload's official [website template](https://github.com/payloadcms/payload/tree/main/templates/website) (MIT), version 3.96.0, and consumes the local `payload-onpage` package through the pnpm workspace. See the [root README](../../README.md) for setup.
 
@@ -12,6 +12,10 @@ It started as Payload's official [website template](https://github.com/payloadcm
 - A `Columns` block (`src/blocks/Columns`): up to four columns, each with its own blocks field, to prove selection, inserting and editing work on nested Blocks (`layout.1.columns.0.blocks.2`).
 - Inline Fields: the Call to Action and Content blocks have a plain-text `heading` and `body` (textarea) above their rich text, marked with `field()`, so they can be typed into on the Canvas. The seeded Call to Action uses them. Rich text stays in the Form Column.
 - Localization (English and Spanish). Page `title` and the hero's rich text are localized; in draft mode the page reads the admin's locale from `?locale=`.
+
+## The public demo sandbox
+
+With `DEMO_MODE=true` the demo becomes a public sandbox: visitors are signed in as a shared `demo` user who can edit page drafts and nothing else, uploads are off, writes are rate limited, and a nightly job resets the content. Media goes to Vercel Blob when `BLOB_READ_WRITE_TOKEN` is set. See [DEPLOY.md](./DEPLOY.md) for the deployment steps, every environment variable, and how the reset and rate limit work. The code lives in `src/demo`.
 
 ## Resetting the local database
 

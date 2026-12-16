@@ -3,6 +3,7 @@ import { nestedDocsPlugin } from '@payloadcms/plugin-nested-docs'
 import { redirectsPlugin } from '@payloadcms/plugin-redirects'
 import { seoPlugin } from '@payloadcms/plugin-seo'
 import { searchPlugin } from '@payloadcms/plugin-search'
+import { vercelBlobStorage } from '@payloadcms/storage-vercel-blob'
 import { Plugin } from 'payload'
 import { onpage } from 'payload-onpage'
 import { revalidateRedirects } from '@/hooks/revalidateRedirects'
@@ -89,6 +90,15 @@ export const plugins: Plugin[] = [
         return [...defaultFields, ...searchFields]
       },
     },
+  }),
+  // Media goes to Vercel Blob when a token is set (the deployed sandbox), and to `public/media`
+  // otherwise. `alwaysInsertFields` keeps the database schema the same either way, so the
+  // committed migrations match local development.
+  vercelBlobStorage({
+    enabled: Boolean(process.env.BLOB_READ_WRITE_TOKEN),
+    alwaysInsertFields: true,
+    collections: { media: true },
+    token: process.env.BLOB_READ_WRITE_TOKEN,
   }),
   onpage({
     collections: ['pages'],

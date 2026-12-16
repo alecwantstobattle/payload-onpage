@@ -1,12 +1,17 @@
 import { Banner } from '@payloadcms/ui/elements/Banner'
+import Link from 'next/link'
 import React from 'react'
+
+import { isDemoUser } from '@/demo/settings'
 
 import { SeedButton } from './SeedButton'
 import './index.scss'
 
 const baseClass = 'before-dashboard'
 
-const BeforeDashboard: React.FC = () => {
+const BeforeDashboard: React.FC<{ user?: unknown }> = ({ user }) => {
+  if (isDemoUser(user)) return <DemoWelcome />
+
   return (
     <div className={baseClass}>
       <Banner className={`${baseClass}__banner`} type="success">
@@ -65,5 +70,27 @@ const BeforeDashboard: React.FC = () => {
     </div>
   )
 }
+
+/** What visitors to the public sandbox see: they're signed in as the shared demo user. */
+const DemoWelcome: React.FC = () => (
+  <div className={baseClass}>
+    <Banner className={`${baseClass}__banner`} type="success">
+      <h4>Welcome to the payload-onpage sandbox</h4>
+    </Banner>
+    You&apos;re signed in as a shared demo user, so there&apos;s nothing to set up.
+    <ul className={`${baseClass}__instructions`}>
+      <li>
+        Open <Link href="/admin/collections/pages">Pages</Link> and pick a page. The Editor Pane
+        shows the draft on a Canvas beside the form.
+      </li>
+      <li>
+        Click Blocks on the Canvas to select them, then insert, move, duplicate or delete them.
+        Changes save as drafts; publishing is turned off in the sandbox.
+      </li>
+      <li>Images come from a ready-made media library. Uploads are turned off.</li>
+    </ul>
+    Everyone shares this sandbox, and it resets to the original content every night.
+  </div>
+)
 
 export default BeforeDashboard
