@@ -1,6 +1,6 @@
 {
   "name": "payload-onpage",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "description": "On-page visual editing for Payload CMS 3: select, insert, move and edit blocks directly on the rendered page.",
   "license": "MIT",
   "author": "Alec Tecson",
