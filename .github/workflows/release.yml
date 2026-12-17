@@ -1,0 +1,43 @@
+name: Release
+
+# On every push to main, changesets/action either opens (or updates) a "Version Packages" PR that
+# applies the pending changesets, or, once that PR is merged and no changesets are left,
+# publishes payload-onpage to npm and creates its GitHub release. apps/demo is private and
+# ignored by Changesets, so it is never versioned or published.
+
+on:
+  push:
+    branches: [main]
+
+concurrency: ${{ github.workflow }}-${{ github.ref }}
+
+permissions:
+  contents: write # push the version branch, create tags and GitHub releases
+  pull-requests: write # open the Version Packages PR
+  id-token: write # npm provenance
+
+jobs:
+  release:
+    name: Version Packages PR or publish to npm
+    if: github.repository == 'alecwantstobattle/payload-onpage'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm test
+      - uses: changesets/action@v1
+        with:
+          version: pnpm version-packages
+          publish: pnpm release
+          title: Version Packages
+          commit: Version Packages
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NPM_CONFIG_PROVENANCE: true
